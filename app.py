@@ -1,19 +1,22 @@
-import os, uuid, json, qrcode, socket, openpyxl, requests as http_req
+import os, re, uuid, json, qrcode, socket, openpyxl, zipfile, hashlib, requests as http_req
 import boto3
 from datetime import datetime, timedelta
 from io import BytesIO
 from PIL import Image, ImageDraw, ImageFilter
 from functools import wraps
-from flask import (Flask, render_template, request, redirect,
-                   url_for, session, flash, send_file, abort, jsonify)
+from flask import (Flask, render_template, render_template_string, request, redirect,
+                   url_for, session, flash, send_file, abort, jsonify, get_flashed_messages)
 from flask_sqlalchemy import SQLAlchemy
-from flask_socketio import SocketIO, emit
+from flask_socketio import SocketIO, emit, join_room, leave_room
 from sqlalchemy import text
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlparse, urlunparse
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__)
+# Vercel/proxy arkasında doğru https ve alan adı (QR bağlantıları için şart)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-change-in-prod')
 
 # Canlıda Supabase PostgreSQL, local'de SQLite
@@ -22,13 +25,22 @@ if _db_url.startswith('postgres://'):
     _db_url = _db_url.replace('postgres://', 'postgresql://', 1)
 app.config['SQLALCHEMY_DATABASE_URI'] = _db_url
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+# Serverless'ta kopan bağlantılara karşı: kullanmadan önce ping + kısa ömür
+_engine_opts = {'pool_pre_ping': True}
+if not _db_url.startswith('sqlite'):
+    _engine_opts['pool_recycle'] = 280
+    if os.environ.get('VERCEL'):
+        _engine_opts.update({'pool_size': 1, 'max_overflow': 2})
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = _engine_opts
+if os.environ.get('VERCEL') and app.config['SECRET_KEY'] == 'dev-secret-change-in-prod':
+    print('UYARI: SECRET_KEY env değişkeni tanımlı değil! Oturumlar güvensiz.')
 app.config['UPLOAD_FOLDER']                  = 'static/uploads'
 app.config['MAX_CONTENT_LENGTH']             = 16 * 1024 * 1024
 
 # SocketIO başlat
 socketio = SocketIO(app, cors_allowed_origins="*")
 
-ALLOWED_EXT = {'png', 'jpg', 'jpeg', 'webp', 'gif'}
+ALLOWED_EXT = {'png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif'}
 SUPPORTED_LANGS = {'tr', 'en', 'ar', 'de', 'fr', 'ru', 'zh', 'it'}
 STANDARD_ALLERGENS = [
     ('Gluten', '🌾 Gluten'),
@@ -60,6 +72,8 @@ SUPABASE_URL            = os.environ.get('SUPABASE_URL', '').rstrip('/')
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY', '')
 SUPABASE_STORAGE_BUCKET = os.environ.get('SUPABASE_STORAGE_BUCKET', 'uploads')
 IS_VERCEL               = bool(os.environ.get('VERCEL'))
+# QR/menü bağlantıları için kalıcı alan adı, ör. https://menu.netronteknoloji.com (sonunda / olmasın)
+PUBLIC_BASE_URL         = os.environ.get('PUBLIC_BASE_URL', '').strip().rstrip('/')
 
 
 def upload_to_supabase(file_obj, object_path, content_type='image/jpeg'):
@@ -145,31 +159,7 @@ def get_menu_data(tenant_slug):
         
         # Ürünleri ekle
         for urun in urunler:
-            product_data = {
-                'id': urun.id,
-                'kategori_id': urun.kategori_id,
-                'isim': urun.isim,
-                'isim_en': urun.isim_en or urun.isim,  # Fallback: TR
-                'fiyat': urun.fiyat,
-                'aciklama': urun.aciklama,
-                'aciklama_en': urun.aciklama_en or urun.aciklama,  # Fallback: TR
-                'resim': urun.resim,
-                'one_cikan': urun.one_cikan,
-                'badge_yeni': urun.badge_yeni,
-                'badge_populer': urun.badge_populer,
-                'badge_acili': urun.badge_acili,
-                'aci_seviyesi': urun.aci_seviyesi,
-                'alerjen_notu': urun.alerjen_notu,
-                'alerjen_notu_en': urun.alerjen_notu_en or urun.alerjen_notu,  # Fallback: TR
-                'calorie': urun.calorie,
-                'portion_weight': urun.portion_weight,
-                'meat_origin': urun.meat_origin,
-                'allergens': normalize_allergens(urun.allergens or urun.alerjen_notu),
-                'contains_alcohol': urun.contains_alcohol,
-                'goruntuleme': urun.goruntuleme,
-                'sira': urun.sira,
-                'urun_tipi': urun.urun_tipi or 'standart'
-            }
+            product_data = product_to_dict(urun)
             category_data['products'].append(product_data)
         
         menu_data['categories'].append(category_data)
@@ -517,78 +507,131 @@ def process_image(file, max_size=(1200, 1200), quality=85):
         return None
 
 
+def store_file(file, slug, sub, name, content_type='image/jpeg'):
+    """Dosyayı aktif depoya yazar: Supabase -> R2 -> yerel(/tmp). URL veya dosya adı döner.
+    Hata olursa Exception fırlatır (çağıran yakalar)."""
+    key = f'{slug}/{sub}/{name}' if sub else f'{slug}/{name}'
+
+    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
+        return upload_to_supabase(file, key, content_type)
+
+    if R2_ACCESS_KEY and R2_SECRET_KEY and R2_ENDPOINT:
+        s3 = boto3.client('s3',
+            aws_access_key_id=R2_ACCESS_KEY,
+            aws_secret_access_key=R2_SECRET_KEY,
+            endpoint_url=R2_ENDPOINT)
+        if hasattr(file, 'seek'):
+            file.seek(0)
+        s3.upload_fileobj(file, R2_BUCKET, key, ExtraArgs={'ContentType': content_type})
+        return f'{R2_PUBLIC_URL.rstrip("/")}/{key}'
+
+    if IS_VERCEL:
+        # Vercel'de /tmp kalıcı değil: sessizce kaybolan görsel yerine net hata ver
+        raise RuntimeError('Görsel depolama ayarlı değil: Vercel env değişkenlerine '
+                           'SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY ekleyin.')
+
+    target = os.path.join(upload_dir(slug, sub), name)
+    if hasattr(file, 'save'):
+        file.save(target)
+    else:
+        if hasattr(file, 'seek'):
+            file.seek(0)
+        with open(target, 'wb') as f:
+            f.write(file.read())
+    return name
+
+
 def save_img(file, slug, sub, process=True):
     if not file or not file.filename:
         return None
     if not allowed(file.filename):
+        flash('Desteklenmeyen dosya türü. PNG, JPG, JPEG, JFIF, WEBP veya GIF yükleyin.', 'error')
         return None
     ext  = secure_filename(file.filename).rsplit('.', 1)[1].lower()
     name = f'{uuid.uuid4().hex}.{ext}'
-    content_type = {
-        'png': 'image/png', 'webp': 'image/webp', 'gif': 'image/gif',
-    }.get(ext, 'image/jpeg')
+    content_type = {'png': 'image/png', 'webp': 'image/webp', 'gif': 'image/gif'}.get(ext, 'image/jpeg')
 
-    # Görseli işle (resize/optimize)
     if process:
         processed = process_image(file)
         if processed:
             file = processed
-            ext = 'jpg'  # İşlenmiş görseller JPEG formatında
-            name = f'{uuid.uuid4().hex}.{ext}'
+            name = f'{uuid.uuid4().hex}.jpg'   # işlenmiş görseller JPEG
             content_type = 'image/jpeg'
         elif hasattr(file, 'seek'):
             try:
-                file.seek(0)  # işleme başarısızsa orijinal dosyayı baştan oku
+                file.seek(0)
             except Exception:
                 pass
 
-    key = f'{slug}/{sub}/{name}'.strip('/') if sub else f'{slug}/{name}'
-
-    # 1) Supabase Storage (öncelikli)
-    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
-        try:
-            print(f'Supabase upload başlıyor: {key}')
-            url = upload_to_supabase(file, key, content_type)
-            print(f'Supabase upload başarılı: {url}')
-            return url
-        except Exception as e:
-            print(f'Supabase upload hatası: {e}')
-            flash(f'Supabase upload hatası: {str(e)}', 'error')
-            return None
-
-    # 2) Cloudflare R2
-    if R2_ACCESS_KEY and R2_SECRET_KEY and R2_ENDPOINT:
-        try:
-            s3 = boto3.client('s3',
-                aws_access_key_id=R2_ACCESS_KEY,
-                aws_secret_access_key=R2_SECRET_KEY,
-                endpoint_url=R2_ENDPOINT)
-            print(f'R2 upload başlıyor: {key}')
-            s3.upload_fileobj(file, R2_BUCKET, key,
-                ExtraArgs={'ContentType': content_type})
-            url = f'{R2_PUBLIC_URL.rstrip("/")}/{key}'
-            print(f'R2 upload başarılı: {url}')
-            return url
-        except Exception as e:
-            print(f'R2 upload hatası: {e}')
-            flash(f'R2 upload hatası: {str(e)}', 'error')
-            return None
-
-    # 3) Local (Vercel'de /tmp) fallback
     try:
-        target = os.path.join(upload_dir(slug, sub), name)
-        if hasattr(file, 'save'):
-            file.save(target)
-        else:  # BytesIO (process_image çıktısı)
-            if hasattr(file, 'seek'):
-                file.seek(0)
-            with open(target, 'wb') as f:
-                f.write(file.read())
-        return name
+        value = store_file(file, slug, sub, name, content_type)
+        print(f'Görsel kaydedildi: {value}')
+        return value
     except Exception as e:
-        print(f'Local upload hatası: {e}')
-        flash(f'Dosya yükleme hatası: {str(e)}', 'error')
+        print(f'Görsel yükleme hatası: {e}')
+        flash(f'Görsel yüklenemedi: {e}', 'error')
         return None
+
+
+def _image_in_use(value):
+    """Aynı görsel başka bir kayıtta kullanılıyorsa silinmemeli."""
+    for model, cols in ((Tenant, ('logo', 'banner')), (Kategori, ('resim', 'banner')),
+                        (Urun, ('resim',)), (BuilderSecenek, ('resim',))):
+        for c in cols:
+            if model.query.filter(getattr(model, c) == value).first():
+                return True
+    return False
+
+
+def delete_stored_image(value, slug=None, sub=None):
+    """Depodaki dosyayı siler (en iyi çaba). DB'de hâlâ referans varsa dokunmaz."""
+    value = (value or '').strip()
+    if not value:
+        return
+    try:
+        if _image_in_use(value):
+            return
+        sb_prefix = f'{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_STORAGE_BUCKET}/'
+        if SUPABASE_URL and value.startswith(sb_prefix):
+            path = unquote(value[len(sb_prefix):])
+            http_req.delete(
+                f'{SUPABASE_URL}/storage/v1/object/{SUPABASE_STORAGE_BUCKET}/{quote(path, safe="/")}',
+                headers={'Authorization': f'Bearer {SUPABASE_SERVICE_ROLE_KEY}',
+                         'apikey': SUPABASE_SERVICE_ROLE_KEY}, timeout=15)
+        elif R2_PUBLIC_URL and value.startswith(R2_PUBLIC_URL.rstrip('/') + '/'):
+            key = value[len(R2_PUBLIC_URL.rstrip('/')) + 1:]
+            boto3.client('s3', aws_access_key_id=R2_ACCESS_KEY,
+                         aws_secret_access_key=R2_SECRET_KEY,
+                         endpoint_url=R2_ENDPOINT).delete_object(Bucket=R2_BUCKET, Key=key)
+        elif not value.startswith(('http://', 'https://')) and slug and sub:
+            p = os.path.join(upload_dir(slug, sub), os.path.basename(value))
+            if os.path.isfile(p):
+                os.remove(p)
+    except Exception as e:
+        print(f'Görsel silme (depo) uyarısı: {e}')
+
+
+def img_url(value, slug='', sub=''):
+    """Şablonlarda: {{ img_url(urun.resim, tenant.slug, 'urunler') }} -> tam URL veya static yolu."""
+    v = (value or '').strip()
+    if not v:
+        return ''
+    if v.startswith(('http://', 'https://', '//', '/')):
+        return v
+    return url_for('static', filename=f'uploads/{slug}/{sub}/{v}') if slug and sub else v
+
+app.jinja_env.globals['img_url'] = img_url
+
+
+def public_base():
+    """QR/menü bağlantıları için kalıcı alan adı (PUBLIC_BASE_URL) veya isteğin alan adı."""
+    if PUBLIC_BASE_URL:
+        return PUBLIC_BASE_URL
+    return request.host_url.rstrip('/')
+
+
+def default_menu_url(slug):
+    return f'{public_base()}/r/{slug}/'
 
 
 def musteri_kodu_uret():
@@ -606,8 +649,78 @@ def referans_kodu_uret(mid):
 
 def clean(v, d=''):  return (v or d).strip()
 def parse_price(v):
-    try:    return float(str(v).replace(',', '.').strip())
-    except: return None
+    """Fiyatı güvenle sayıya çevirir. 400 / 400,5 / 400.50 / 1.250,50 / 1,250.50 / '400 TL' / '₺400' kabul edilir.
+    Geçersizse None döner (çağıran taraf kullanıcıya hata göstermelidir)."""
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        n = float(v)
+    else:
+        s = re.sub(r'(?i)₺|tl|try', '', str(v)).strip()
+        if re.search(r'[A-Za-z]', s):          # 1e5, abc, 12x gibi girişleri reddet
+            return None
+        s = re.sub(r'[^\d,.\-]', '', s)
+        if not s or s in ('-', '.', ','):
+            return None
+        if ',' in s and '.' in s:
+            if s.rfind(',') > s.rfind('.'):      # 1.250,50
+                s = s.replace('.', '').replace(',', '.')
+            else:                                 # 1,250.50
+                s = s.replace(',', '')
+        elif ',' in s:
+            s = s.replace(',', '.')               # 400,5
+        elif s.count('.') > 1:
+            s = s.replace('.', '')                # 1.250.000
+        elif '.' in s:
+            ondalik = s.split('.')[1]
+            tam = s.split('.')[0].lstrip('-')
+            if len(ondalik) == 3 and tam not in ('', '0'):   # 1.250 -> binlik ayracı
+                s = s.replace('.', '')
+        try:
+            n = float(s)
+        except ValueError:
+            return None
+    if n != n or n in (float('inf'), float('-inf')):
+        return None
+    return round(n, 2)
+
+
+def parse_int(v, default=0, lo=None, hi=None):
+    try:
+        n = int(str(v).strip())
+    except (TypeError, ValueError):
+        return default
+    if lo is not None: n = max(lo, n)
+    if hi is not None: n = min(hi, n)
+    return n
+
+
+def format_try(v):
+    """1250.5 -> '1.250,50' (Türkiye formatı)"""
+    try:
+        s = f'{float(v or 0):,.2f}'
+    except (TypeError, ValueError):
+        s = '0.00'
+    return s.replace(',', '§').replace('.', ',').replace('§', '.')
+
+
+RESERVED_SLUGS = {'admin', 'superadmin', 'static', 'api', 'r', 'login', 'logout'}
+
+def slugify_tr(s):
+    s = (s or '').strip().lower()
+    s = s.replace('\u0307', '').translate(str.maketrans('çğıöşüâî', 'cgiosuai'))
+    s = re.sub(r'[^a-z0-9]+', '-', s).strip('-')
+    return s[:60]
+
+
+def _as_bool(v, default=False):
+    if v is None: return default
+    if isinstance(v, bool): return v
+    if isinstance(v, (int, float)): return bool(v)
+    s = str(v).strip().lower()
+    if s in ('1', 'true', 'yes', 'on', 'evet'): return True
+    if s in ('0', 'false', 'no', 'off', '', 'hayir', 'hayır'): return False
+    return default
 
 def get_ip():
     try:
@@ -637,14 +750,18 @@ def stamp_price_update(tenant):
 
 
 def parse_calorie(value):
+    """'250', '250 kcal', '250,0' gibi girişleri tamsayıya çevirir. Boş/geçersiz -> None."""
     raw = clean(value)
     if not raw:
         return None
+    m = re.search(r'\d+(?:[.,]\d+)?', raw)
+    if not m:
+        return None
     try:
-        n = int(raw)
-        return n if n > 0 else None
+        n = int(round(float(m.group(0).replace(',', '.'))))
     except (TypeError, ValueError):
         return None
+    return n if n > 0 else None
 
 
 def normalize_allergens(value):
@@ -669,23 +786,94 @@ def normalize_allergens(value):
 
 def parse_allergens_from_form():
     seen, items = set(), []
-    for raw in request.form.getlist('allergens'):
-        val = clean(raw)
-        if val and val not in seen:
-            seen.add(val)
-            items.append(val)
+    for key in ('allergens', 'alerjenler'):
+        for raw in request.form.getlist(key):
+            val = clean(raw)
+            if val and val not in seen:
+                seen.add(val)
+                items.append(val)
     return items
 
 
+# Formdaki alan adı takma adları (panel formu hangi adı kullanırsa kullansın kayıt çalışsın)
+_CAL_KEYS   = ('calorie', 'kalori', 'kcal')
+_PORT_KEYS  = ('portion_weight', 'gramaj', 'porsiyon')
+_MEAT_KEYS  = ('meat_origin', 'et_kokeni', 'et_karisimi')
+_ALC_KEYS   = ('contains_alcohol', 'alkol', 'alkol_icerir')
+_ALG_KEYS   = ('allergens', 'alerjenler')
+
+
+def _first_key(form, keys):
+    return next((k for k in keys if k in form), None)
+
+
 def apply_legal_product_fields(urun):
-    urun.calorie = parse_calorie(request.form.get('calorie'))
-    urun.portion_weight = clean(request.form.get('portion_weight')) or None
-    urun.meat_origin = clean(request.form.get('meat_origin')) or None
-    urun.contains_alcohol = bool(request.form.get('contains_alcohol'))
+    """Kalori, gramaj, et kökeni, alkol, alerjenler.
+    Formda ilgili alanlar HİÇ yoksa (ör. sadece ad/fiyat düzenleyen mini form) mevcut değerleri SİLMEZ."""
+    f = request.form
+    cal_k, port_k, meat_k = _first_key(f, _CAL_KEYS), _first_key(f, _PORT_KEYS), _first_key(f, _MEAT_KEYS)
+    alc_k, alg_k = _first_key(f, _ALC_KEYS), _first_key(f, _ALG_KEYS)
+    section_sent = any((cal_k, port_k, meat_k, alc_k, alg_k)) or f.get('legal_fields') == '1'
+    if not section_sent:
+        return
+
+    if cal_k:
+        c = parse_calorie(f.get(cal_k))
+        urun.calorie = c
+        urun.kalori = c or 0          # eski kolonla senkron
+    if port_k:
+        urun.portion_weight = (clean(f.get(port_k)) or None)
+        if urun.portion_weight: urun.portion_weight = urun.portion_weight[:80]
+    if meat_k:
+        urun.meat_origin = (clean(f.get(meat_k)) or None)
+        if urun.meat_origin: urun.meat_origin = urun.meat_origin[:255]
+    # Onay kutuları: bölüm gönderildiyse işaretsiz = False
+    urun.contains_alcohol = any(_as_bool(f.get(k)) for k in _ALC_KEYS if k in f)
     allergens = parse_allergens_from_form()
     urun.allergens = allergens
-    urun.alerjen_notu = ', '.join(allergens)
+    urun.alerjen_notu = ', '.join(allergens)[:255]
     urun.alerjen_notu_en = urun.alerjen_notu
+
+
+def product_to_dict(urun):
+    """Menü şablonu ve API için ürünün TÜM alanları (eksik dil alanı -> EN -> TR yedeği)."""
+    kal = urun.calorie if urun.calorie else (urun.kalori or None)
+    def tr_en(tr, en): return en or tr
+    return {
+        'id': urun.id,
+        'kategori_id': urun.kategori_id,
+        'isim': urun.isim,
+        'isim_en': urun.isim_en or urun.isim,
+        'isim_ru': urun.isim_ru or urun.isim_en or urun.isim,
+        'isim_it': urun.isim_it or urun.isim_en or urun.isim,
+        'isim_de': urun.isim_de or urun.isim_en or urun.isim,
+        'isim_fr': urun.isim_fr or urun.isim_en or urun.isim,
+        'fiyat': urun.fiyat,
+        'aciklama': urun.aciklama,
+        'aciklama_en': urun.aciklama_en or urun.aciklama,
+        'aciklama_ru': urun.aciklama_ru or urun.aciklama_en or urun.aciklama,
+        'aciklama_it': urun.aciklama_it or urun.aciklama_en or urun.aciklama,
+        'aciklama_de': urun.aciklama_de or urun.aciklama_en or urun.aciklama,
+        'aciklama_fr': urun.aciklama_fr or urun.aciklama_en or urun.aciklama,
+        'resim': urun.resim,
+        'one_cikan': bool(urun.one_cikan),
+        'badge_yeni': bool(urun.badge_yeni),
+        'badge_populer': bool(urun.badge_populer),
+        'badge_acili': bool(urun.badge_acili),
+        'aci_seviyesi': urun.aci_seviyesi,
+        'alerjen_notu': urun.alerjen_notu,
+        'alerjen_notu_en': urun.alerjen_notu_en or urun.alerjen_notu,
+        'calorie': kal,
+        'kalori': kal,
+        'portion_weight': urun.portion_weight,
+        'meat_origin': urun.meat_origin,
+        'allergens': normalize_allergens(urun.allergens or urun.alerjen_notu),
+        'contains_alcohol': bool(urun.contains_alcohol),
+        'servis_suresi_dk': urun.servis_suresi_dk,
+        'goruntuleme': urun.goruntuleme,
+        'sira': urun.sira,
+        'urun_tipi': urun.urun_tipi or 'standart',
+    }
 
 
 def ensure_schema():
@@ -750,7 +938,7 @@ def ensure_schema():
                 for col_name, ddl in columns.items():
                     if col_name not in mevcut:
                         try:
-                            conn.execute(text(f'ALTER TABLE {table_name} ADD COLUMN {ddl}'))
+                            conn.execute(text(f'ALTER TABLE {table_name} ADD COLUMN ' + ddl.replace(' DATETIME', ' TIMESTAMP')))
                             conn.commit()
                         except Exception:
                             conn.rollback()
@@ -815,6 +1003,22 @@ if 'sqlite' in _db_url:
 
 
 # â”€â”€ Dekoratörler â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+@app.cli.command('init-db')
+def init_db_command():
+    """Yeni ortamda tabloları kurar/eksik kolonları ekler:  flask --app app init-db"""
+    db.create_all()
+    ensure_schema()
+    pw = os.environ.get('SUPERADMIN_PASSWORD', '')
+    if not SuperAdmin.query.first():
+        if len(pw) >= 8:
+            sa = SuperAdmin(username='superadmin'); sa.set_password(pw)
+            db.session.add(sa); db.session.commit()
+            print('Süper admin oluşturuldu (kullanıcı adı: superadmin).')
+        else:
+            print('Süper admin oluşturulmadı: SUPERADMIN_PASSWORD (en az 8 karakter) tanımlayın.')
+    print('Veritabanı şeması hazır.')
+
+
 def sa_required(f):
     @wraps(f)
     def w(*a, **kw):
@@ -858,7 +1062,17 @@ def make_qr(url, fg='#000000', bg='#ffffff', logo=None):
     qr.add_data(url); qr.make(fit=True)
     img = qr.make_image(fill_color=h(fg), back_color=h(bg)).convert('RGBA')
 
-    if logo and os.path.exists(logo):
+    logo_img = None
+    if logo is not None:
+        try:
+            if isinstance(logo, str):
+                logo_img = Image.open(logo) if os.path.exists(logo) else None
+            else:
+                logo_img = Image.open(logo)
+        except Exception as e:
+            print(f'QR logosu açılamadı: {e}')
+            logo_img = None
+    if logo_img is not None:
         qw, qh = img.size
         area   = int(min(qw, qh) * 0.22)
         pad    = int(area * 0.18)
@@ -871,7 +1085,7 @@ def make_qr(url, fg='#000000', bg='#ffffff', logo=None):
         ci = Image.new('RGBA', (csz, csz), (0,0,0,0))
         ImageDraw.Draw(ci).ellipse((0,0,csz-1,csz-1), fill=(255,255,255,255))
 
-        lo = Image.open(logo).convert('RGBA').resize((area, area), Image.LANCZOS)
+        lo = logo_img.convert('RGBA').resize((area, area), Image.LANCZOS)
         mk = Image.new('L', (area, area), 0)
         ImageDraw.Draw(mk).ellipse((0,0,area,area), fill=255)
         lr = Image.new('RGBA', (area, area), (0,0,0,0))
@@ -1080,27 +1294,30 @@ def sa_panel():
 @app.route('/superadmin/ekle', methods=['POST'])
 @sa_required
 def sa_ekle():
-    slug  = clean(request.form.get('slug','')).lower().replace(' ','-')
-    isim  = clean(request.form.get('restoran_adi','Yeni Restoran'))
-    pw    = request.form.get('password','admin123')
-    paket = request.form.get('paket','temel')
+    slug  = slugify_tr(request.form.get('slug', ''))
+    isim  = clean(request.form.get('restoran_adi', 'Yeni Restoran'), 'Yeni Restoran')[:120]
+    pw    = request.form.get('password', '') or ''
+    paket = clean(request.form.get('paket', 'temel'), 'temel')[:20]
 
-    if not slug:
-        err('Slug zorunludur.'); return redirect(url_for('sa_panel'))
+    if len(slug) < 2 or slug in RESERVED_SLUGS:
+        err('Geçerli bir slug girin (en az 2 karakter; harf, rakam ve tire).'); return redirect(url_for('sa_panel'))
+    if len(pw) < 6:
+        err('Yönetici şifresi en az 6 karakter olmalı.'); return redirect(url_for('sa_panel'))
     if Tenant.query.filter_by(slug=slug).first():
         err(f'"{slug}" zaten kullanımda.'); return redirect(url_for('sa_panel'))
 
-    t = Tenant(slug=slug, restoran_adi=isim, paket=paket)
-    db.session.add(t); db.session.flush()
+    try:
+        t = Tenant(slug=slug, restoran_adi=isim, paket=paket)
+        db.session.add(t); db.session.flush()
+        u = Kullanici(tenant_id=t.id, username='admin', is_superuser=True)
+        u.set_password(pw); db.session.add(u)
+        db.session.commit()          # restoran + yönetici tek işlemde
+    except Exception as e:
+        db.session.rollback()
+        print(f'Restoran oluşturma hatası: {e}')
+        err(f'Restoran oluşturulamadı: {e}'); return redirect(url_for('sa_panel'))
 
-    u = Kullanici(tenant_id=t.id, username='admin', is_superuser=True)
-    u.set_password(pw); db.session.add(u)
-    db.session.commit()
-
-    for sub in ['kategoriler','urunler','qrcodes','ayarlar']:
-        upload_dir(slug, sub)
-
-    ok(f'"{isim}" oluşturuldu â€” URL: /r/{slug}/  |  Åifre: {pw}')
+    ok(f'"{isim}" oluşturuldu. Menü adresi: /r/{slug}/  |  Yönetici kullanıcı adı: admin')
     return redirect(url_for('sa_panel'))
 
 
@@ -1116,8 +1333,16 @@ def sa_durum(tid):
 @sa_required
 def sa_sil(tid):
     t = Tenant.query.get_or_404(tid)
-    db.session.delete(t); db.session.commit()
-    ok(f'"{t.restoran_adi}" silindi.'); return redirect(url_for('sa_panel'))
+    ad = t.restoran_adi
+    try:
+        db.session.delete(t); db.session.commit()
+        ok(f'"{ad}" silindi. (Depodaki görseller güvenlik için silinmedi.)')
+    except Exception as e:
+        db.session.rollback()
+        print(f'Restoran silme hatası: {e}')
+        err('Restoran silinemedi: bağlı sipariş/yazıcı/builder kaydı olabilir. Önce yedek alın, '
+            'silmek yerine "pasif" yapmayı düşünün.')
+    return redirect(url_for('sa_panel'))
 
 
 @app.route('/superadmin/paket/<int:tid>', methods=['POST'])
@@ -1153,8 +1378,11 @@ def sa_musteri_ata(tid):
 @app.route('/r/<slug>/')
 def menu(slug):
     tenant = Tenant.query.filter_by(slug=slug, aktif=True).first_or_404()
-    tenant.view_count = (tenant.view_count or 0) + 1
-    db.session.commit()
+    try:
+        tenant.view_count = (tenant.view_count or 0) + 1
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
 
     session_key = f'lang_{slug}'
     cookie_key = f'menu_lang_{slug}'
@@ -1593,20 +1821,19 @@ def t_ayarlar(slug, tenant, me):
 @app.route('/r/<slug>/admin/gorsel_kaldir', methods=['POST'])
 @login_required
 def t_gorsel_kaldir(slug, tenant, me):
-    from flask import jsonify
     data = request.get_json(silent=True) or {}
     gorsel_tipi = data.get('type', '')
-
-    if gorsel_tipi == 'logo':
-        tenant.logo = ''
-        db.session.commit()
-        return jsonify({'ok': True})
-    elif gorsel_tipi == 'banner':
-        tenant.banner = ''
-        db.session.commit()
-        return jsonify({'ok': True})
-    else:
+    if gorsel_tipi not in ('logo', 'banner'):
         return jsonify({'ok': False, 'error': 'Geçersiz görsel tipi'}), 400
+    eski = getattr(tenant, gorsel_tipi)
+    setattr(tenant, gorsel_tipi, '')
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(e)}), 500
+    delete_stored_image(eski, slug, 'ayarlar')
+    return jsonify({'ok': True})
 
 
 @app.route('/r/<slug>/admin/add_builder_examples', methods=['POST'])
@@ -1851,91 +2078,120 @@ def t_ai_cevir(slug, tenant, me):
         return jsonify({'error': str(e)}), 500
 # ─────────────────────────────────────────────────────────
 
+def _form_text(name, limit=None):
+    v = clean(request.form.get(name))
+    return v[:limit] if limit else v
+
+
 @app.route('/r/<slug>/admin/urun_ekle', methods=['POST'])
 @login_required
 def t_urun_ekle(slug, tenant, me):
-    isim  = clean(request.form.get('isim'))
+    back  = redirect(url_for('t_admin', slug=slug) + '#urunler')
+    isim  = _form_text('isim', 120)
     fiyat = parse_price(request.form.get('fiyat'))
-    kid   = request.form.get('kategori_id')
-    if not isim or fiyat is None or not kid:
-        err('Zorunlu alanları doldur.')
-        return redirect(url_for('t_admin', slug=slug) + '#urunler')
-    kat = Kategori.query.filter_by(id=int(kid), tenant_id=tenant.id).first()
+    kid   = parse_int(request.form.get('kategori_id'), None)
+    if not isim:
+        err('Ürün adı zorunludur.'); return back
+    if fiyat is None or fiyat < 0:
+        err('Fiyat geçersiz. Örnek: 400 veya 400,50 veya 400.50'); return back
+    if kid is None:
+        err('Lütfen bir kategori seçin.'); return back
+    kat = Kategori.query.filter_by(id=kid, tenant_id=tenant.id).first()
     if not kat:
-        err('Geçersiz kategori.')
-        return redirect(url_for('t_admin', slug=slug) + '#urunler')
-    resim = save_img(request.files.get('resim'), slug, 'urunler')
-    urun_tip = request.form.get('urun_tipi', 'standart')
-    urun = Urun(
-        tenant_id=tenant.id, kategori_id=kat.id,
-        isim=isim,
-        isim_en=clean(request.form.get('isim_en'), isim),
-        isim_ru=clean(request.form.get('isim_ru')),
-        isim_it=clean(request.form.get('isim_it')),
-        isim_de=clean(request.form.get('isim_de')),
-        isim_fr=clean(request.form.get('isim_fr')),
-        fiyat=fiyat,
-        aciklama=clean(request.form.get('aciklama')),
-        aciklama_en=clean(request.form.get('aciklama_en')),
-        aciklama_ru=clean(request.form.get('aciklama_ru')),
-        aciklama_it=clean(request.form.get('aciklama_it')),
-        aciklama_de=clean(request.form.get('aciklama_de')),
-        aciklama_fr=clean(request.form.get('aciklama_fr')),
-        resim=resim or '', durum=True,
-        one_cikan=bool(request.form.get('one_cikan')),
-        badge_yeni=bool(request.form.get('badge_yeni')),
-        badge_populer=bool(request.form.get('badge_populer')),
-        badge_acili=bool(request.form.get('badge_acili')),
-        aci_seviyesi=int(request.form.get('aci_seviyesi') or 2),
-        urun_tipi=urun_tip if urun_tip in ('standart', 'builder') else 'standart',
-    )
-    apply_legal_product_fields(urun)
-    db.session.add(urun)
-    stamp_price_update(tenant)
-    db.session.commit(); ok('Ürün eklendi.')
-    return redirect(url_for('t_admin', slug=slug) + '#urunler')
+        err('Geçersiz kategori.'); return back
+
+    try:
+        gorsel_secildi = bool(request.files.get('resim') and request.files['resim'].filename)
+        resim = save_img(request.files.get('resim'), slug, 'urunler')
+        urun_tip = request.form.get('urun_tipi', 'standart')
+        urun = Urun(
+            tenant_id=tenant.id, kategori_id=kat.id,
+            isim=isim,
+            isim_en=_form_text('isim_en', 120) or isim,
+            isim_ru=_form_text('isim_ru', 120), isim_it=_form_text('isim_it', 120),
+            isim_de=_form_text('isim_de', 120), isim_fr=_form_text('isim_fr', 120),
+            fiyat=fiyat,
+            aciklama=_form_text('aciklama'),    aciklama_en=_form_text('aciklama_en'),
+            aciklama_ru=_form_text('aciklama_ru'), aciklama_it=_form_text('aciklama_it'),
+            aciklama_de=_form_text('aciklama_de'), aciklama_fr=_form_text('aciklama_fr'),
+            resim=resim or '', durum=True,
+            one_cikan=bool(request.form.get('one_cikan')),
+            badge_yeni=bool(request.form.get('badge_yeni')),
+            badge_populer=bool(request.form.get('badge_populer')),
+            badge_acili=bool(request.form.get('badge_acili')),
+            aci_seviyesi=parse_int(request.form.get('aci_seviyesi'), 2, 0, 5),
+            urun_tipi=urun_tip if urun_tip in ('standart', 'builder') else 'standart',
+        )
+        apply_legal_product_fields(urun)
+        db.session.add(urun)
+        stamp_price_update(tenant)
+        db.session.commit()
+        if gorsel_secildi and not resim:
+            err('Ürün eklendi ancak görsel yüklenemedi (yukarıdaki hataya bakın).')
+        else:
+            ok('Ürün eklendi.')
+    except Exception as e:
+        db.session.rollback()
+        print(f'Ürün ekleme hatası: {e}')
+        err(f'Ürün kaydedilemedi: {e}')
+    return back
 
 
 @app.route('/r/<slug>/admin/urun_duzenle/<int:uid>', methods=['POST'])
 @login_required
 def t_urun_duzenle(slug, tenant, me, uid):
+    back = redirect(url_for('t_admin', slug=slug) + '#urunler')
     u = Urun.query.filter_by(id=uid, tenant_id=tenant.id).first_or_404()
-    fiyat = parse_price(request.form.get('fiyat'))
-    kid   = request.form.get('kategori_id')
-    onceki_fiyat = u.fiyat
-    u.isim        = clean(request.form.get('isim'), u.isim)
-    u.isim_en     = clean(request.form.get('isim_en'))
-    u.isim_ru     = clean(request.form.get('isim_ru'))
-    u.isim_it     = clean(request.form.get('isim_it'))
-    u.isim_de     = clean(request.form.get('isim_de'))
-    u.isim_fr     = clean(request.form.get('isim_fr'))
-    u.aciklama    = clean(request.form.get('aciklama'))
-    u.aciklama_en = clean(request.form.get('aciklama_en'))
-    u.aciklama_ru = clean(request.form.get('aciklama_ru'))
-    u.aciklama_it = clean(request.form.get('aciklama_it'))
-    u.aciklama_de = clean(request.form.get('aciklama_de'))
-    u.aciklama_fr = clean(request.form.get('aciklama_fr'))
-    urun_tip = request.form.get('urun_tipi', 'standart')
-    u.urun_tipi = urun_tip if urun_tip in ('standart', 'builder') else 'standart'
-    u.one_cikan   = bool(request.form.get('one_cikan'))
-    u.badge_yeni  = bool(request.form.get('badge_yeni'))
-    u.badge_populer = bool(request.form.get('badge_populer'))
-    u.badge_acili   = bool(request.form.get('badge_acili'))
-    u.aci_seviyesi   = int(request.form.get('aci_seviyesi') or 2)
-    apply_legal_product_fields(u)
-    fiyat_degisti = False
-    if fiyat is not None:
-        u.fiyat = fiyat
-        fiyat_degisti = onceki_fiyat != fiyat
-    if kid:
-        k = Kategori.query.filter_by(id=int(kid), tenant_id=tenant.id).first()
-        if k: u.kategori_id = k.id
-    yeni = save_img(request.files.get('resim'), slug, 'urunler')
-    if yeni: u.resim = yeni
-    if fiyat_degisti:
-        stamp_price_update(tenant)
-    db.session.commit(); ok('Güncellendi.')
-    return redirect(url_for('t_admin', slug=slug) + '#urunler')
+
+    # 1) Önce doğrula: hata varsa HİÇBİR alanı değiştirme ve kullanıcıya söyle
+    fiyat_ham = (request.form.get('fiyat') or '').strip()
+    fiyat = parse_price(fiyat_ham) if fiyat_ham else None
+    if fiyat_ham and (fiyat is None or fiyat < 0):
+        err('Fiyat geçersiz, ürün güncellenmedi. Örnek: 400 veya 400,50 veya 400.50'); return back
+    yeni_kat = None
+    if request.form.get('kategori_id'):
+        kid = parse_int(request.form.get('kategori_id'), None)
+        yeni_kat = Kategori.query.filter_by(id=kid, tenant_id=tenant.id).first() if kid is not None else None
+        if not yeni_kat:
+            err('Geçersiz kategori, ürün güncellenmedi.'); return back
+
+    # 2) Uygula
+    try:
+        onceki_fiyat = u.fiyat
+        u.isim = _form_text('isim', 120) or u.isim
+        for alan in ('isim_en', 'isim_ru', 'isim_it', 'isim_de', 'isim_fr'):
+            if alan in request.form: setattr(u, alan, _form_text(alan, 120))
+        for alan in ('aciklama', 'aciklama_en', 'aciklama_ru', 'aciklama_it', 'aciklama_de', 'aciklama_fr'):
+            if alan in request.form: setattr(u, alan, _form_text(alan))
+        urun_tip = request.form.get('urun_tipi', u.urun_tipi or 'standart')
+        u.urun_tipi = urun_tip if urun_tip in ('standart', 'builder') else 'standart'
+        u.one_cikan     = bool(request.form.get('one_cikan'))
+        u.badge_yeni    = bool(request.form.get('badge_yeni'))
+        u.badge_populer = bool(request.form.get('badge_populer'))
+        u.badge_acili   = bool(request.form.get('badge_acili'))
+        if 'aci_seviyesi' in request.form:
+            u.aci_seviyesi = parse_int(request.form.get('aci_seviyesi'), 2, 0, 5)
+        apply_legal_product_fields(u)
+        if fiyat is not None:
+            u.fiyat = fiyat
+        if yeni_kat:
+            u.kategori_id = yeni_kat.id
+        gorsel_secildi = bool(request.files.get('resim') and request.files['resim'].filename)
+        yeni = save_img(request.files.get('resim'), slug, 'urunler')
+        if yeni:
+            u.resim = yeni
+        if fiyat is not None and onceki_fiyat != fiyat:
+            stamp_price_update(tenant)
+        db.session.commit()
+        if gorsel_secildi and not yeni:
+            err('Ürün güncellendi ancak görsel yüklenemedi (yukarıdaki hataya bakın).')
+        else:
+            ok('Güncellendi.')
+    except Exception as e:
+        db.session.rollback()
+        print(f'Ürün güncelleme hatası: {e}')
+        err(f'Ürün güncellenemedi: {e}')
+    return back
 
 
 @app.route('/r/<slug>/admin/urun_durum/<int:uid>')
@@ -1965,11 +2221,15 @@ def t_urun_sil(slug, tenant, me, uid):
 @app.route('/r/<slug>/admin/gorsel_indir', methods=['POST'])
 @login_required
 def t_gorsel_indir(slug, tenant, me):
-    from food_photos import sync_restaurant_photos
-    stats = sync_restaurant_photos(tenant, db, force=True)
-    ok(f"{stats['products_ok']} urun + {stats['categories_ok']} kategori gorseli indirildi.")
-    if stats['products_fail'] or stats['categories_fail']:
-        err(f"{stats['products_fail']} urun, {stats['categories_fail']} kategori indirilemedi.")
+    try:
+        from food_photos import sync_restaurant_photos
+        stats = sync_restaurant_photos(tenant, db, force=True)
+        ok(f"{stats['products_ok']} urun + {stats['categories_ok']} kategori gorseli indirildi.")
+        if stats['products_fail'] or stats['categories_fail']:
+            err(f"{stats['products_fail']} urun, {stats['categories_fail']} kategori indirilemedi.")
+    except Exception as e:
+        db.session.rollback()
+        err(f'Görsel indirme çalışmadı: {e} (Vercel\'de yerel diske yazan modüller çalışmaz.)')
     return redirect(url_for('t_admin', slug=slug) + '#urunler')
 
 
@@ -2135,8 +2395,8 @@ def t_excel_sablon(slug, tenant, me):
 def t_excel_yukle(slug, tenant, me):
     from flask import jsonify
     f = request.files.get('excel_file')
-    if not f or not f.filename.endswith(('.xlsx','.xls')):
-        return jsonify({'ok': False, 'mesaj': 'Geçerli bir .xlsx dosyası seç.', 'hatalar': []})
+    if not f or not f.filename.lower().endswith('.xlsx'):
+        return jsonify({'ok': False, 'mesaj': 'Geçerli bir .xlsx dosyası seç (.xls desteklenmez).', 'hatalar': []})
     try:
         wb = openpyxl.load_workbook(f, data_only=True); ws = wb.active
     except Exception:
@@ -2173,9 +2433,13 @@ def t_excel_yukle(slug, tenant, me):
             eklenen += 1
         except Exception as e:
             hatalar.append(f'Satır {rn}: {e}')
-    if eklenen:
-        stamp_price_update(tenant)
-    db.session.commit()
+    try:
+        if eklenen:
+            stamp_price_update(tenant)
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'mesaj': f'Kayıt başarısız, hiçbir ürün eklenmedi: {e}', 'hatalar': hatalar[:10]})
 
     if eklenen and not hatalar:
         return jsonify({'ok': True, 'mesaj': f'{eklenen} ürün başarıyla aktarıldı!', 'hatalar': []})
@@ -2230,27 +2494,162 @@ def t_sifre(slug, tenant, me, kid):
 
 
 # â”€â”€ QR Kodlar â”€â”€
+def safe_color(v, default):
+    v = (v or '').strip()
+    if re.fullmatch(r'#[0-9a-fA-F]{6}', v):
+        return v
+    if re.fullmatch(r'#[0-9a-fA-F]{3}', v):
+        return '#' + ''.join(c * 2 for c in v[1:])
+    return default
+
+
+def load_logo_source(tenant):
+    """QR ortasındaki logo: URL ise indirir (BytesIO), yerel dosya adıysa yolunu döner. Yoksa None."""
+    v = (tenant.logo or '').strip()
+    if not v:
+        return None
+    if v.startswith(('http://', 'https://')):
+        try:
+            r = http_req.get(v, timeout=10)
+            if r.status_code == 200 and 0 < len(r.content) < 8 * 1024 * 1024:
+                return BytesIO(r.content)
+        except Exception as e:
+            print(f'QR logo indirilemedi: {e}')
+        return None
+    for sub in ('ayarlar', 'kategoriler'):
+        for base in (app.config['UPLOAD_FOLDER'], '/tmp/uploads'):
+            c = os.path.join(base, tenant.slug, sub, os.path.basename(v))
+            if os.path.exists(c):
+                return c
+    return None
+
+
+def qr_png_bytes(url, fg, bg, logo=None):
+    buf = BytesIO()
+    make_qr(url, safe_color(fg, '#000000'), safe_color(bg, '#ffffff'), logo).save(buf, format='PNG')
+    buf.seek(0)
+    return buf
+
+
+def qr_svg_text(url, fg, bg):
+    """Vektörel (SVG) QR. Logo içermez."""
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=1, border=3)
+    qr.add_data(url)
+    qr.make(fit=True)
+    m = qr.get_matrix()
+    n = len(m)
+    parts = []
+    for y, row in enumerate(m):
+        x = 0
+        while x < n:
+            if row[x]:
+                s = x
+                while x < n and row[x]:
+                    x += 1
+                parts.append(f'M{s},{y}h{x - s}v1h-{x - s}z')
+            else:
+                x += 1
+    fg, bg = safe_color(fg, '#000000'), safe_color(bg, '#ffffff')
+    return (f'<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}" width="1024" height="1024" '
+            f'shape-rendering="crispEdges"><rect width="{n}" height="{n}" fill="{bg}"/>'
+            f'<path d="{"".join(parts)}" fill="{fg}"/></svg>')
+
+
+def _local_qr_file(slug, dosya):
+    name = os.path.basename(dosya or '')
+    if not name:
+        return None
+    for base in (app.config['UPLOAD_FOLDER'], '/tmp/uploads'):
+        p = os.path.join(base, slug, 'qrcodes', name)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def qr_response(q, tenant, attachment=False, fmt='png'):
+    """QR'ı diske bağımlı olmadan üretip döner (Vercel'de de çalışır)."""
+    base_name = secure_filename(q.isim) or f'qr_{q.id}'
+    if fmt == 'svg':
+        svg = qr_svg_text(q.hedef_url, q.renk_on, q.renk_arka)
+        return send_file(BytesIO(svg.encode('utf-8')), mimetype='image/svg+xml',
+                         as_attachment=attachment, download_name=f'{base_name}.svg', max_age=0)
+    local = _local_qr_file(tenant.slug, q.dosya)
+    if local:
+        return send_file(local, mimetype='image/png', as_attachment=attachment,
+                         download_name=f'{base_name}.png', max_age=0)
+    logo = load_logo_source(tenant) if q.logo_var else None
+    buf = qr_png_bytes(q.hedef_url, q.renk_on, q.renk_arka, logo)
+    return send_file(buf, mimetype='image/png', as_attachment=attachment,
+                     download_name=f'{base_name}.png', max_age=0)
+
+
 @app.route('/r/<slug>/admin/qr_olustur', methods=['POST'])
 @login_required
 def t_qr_olustur(slug, tenant, me):
-    isim  = clean(request.form.get('isim'), 'Menü QR')
-    url   = clean(request.form.get('hedef_url'), f'{request.host_url}r/{slug}/')
-    fg    = clean(request.form.get('renk_on'),   '#000000')
-    bg    = clean(request.form.get('renk_arka'), '#ffffff')
-    logo_p = None
-    if request.form.get('logo_ekle') and tenant.logo:
-        for sub in ('ayarlar','kategoriler'):
-            c = os.path.join(app.config['UPLOAD_FOLDER'], slug, sub, tenant.logo)
-            if os.path.exists(c): logo_p = c; break
-    fname = f'{uuid.uuid4().hex}.png'
-    path  = os.path.join(upload_dir(slug, 'qrcodes'), fname)
-    make_qr(url, fg, bg, logo_p).save(path)
-    db.session.add(QRCodeItem(
-        tenant_id=tenant.id, isim=isim, hedef_url=url, dosya=fname,
-        kilitli=True, silme_hazir=False, renk_on=fg, renk_arka=bg,
-        logo_var=(logo_p is not None)))
-    db.session.commit(); ok('QR oluşturuldu.')
-    return redirect(url_for('t_admin', slug=slug) + '#qrcodes')
+    back = redirect(url_for('t_admin', slug=slug) + '#qrcodes')
+    isim = (clean(request.form.get('isim'), 'Menü QR'))[:100]
+    url  = clean(request.form.get('hedef_url')) or default_menu_url(slug)
+    if not re.match(r'^https?://', url, re.I):
+        err('Hedef adres http:// veya https:// ile başlamalı.'); return back
+    if len(url) > 255:
+        err('Hedef adres çok uzun (en fazla 255 karakter).'); return back
+    fg = safe_color(request.form.get('renk_on'),   '#000000')
+    bg = safe_color(request.form.get('renk_arka'), '#ffffff')
+    if fg.lower() == bg.lower():
+        err('QR rengi ile arka plan rengi aynı olamaz.'); return back
+
+    logo, logo_var = None, False
+    if request.form.get('logo_ekle'):
+        logo = load_logo_source(tenant)
+        logo_var = logo is not None
+        if not logo_var:
+            flash('Logo yüklenemedi veya tanımlı değil; QR logosuz oluşturuldu.', 'warning')
+    try:
+        qr_png_bytes(url, fg, bg, logo)          # üretilebildiğini kaydetmeden önce doğrula
+        db.session.add(QRCodeItem(
+            tenant_id=tenant.id, isim=isim, hedef_url=url, dosya=f'{uuid.uuid4().hex}.png',
+            kilitli=True, silme_hazir=False, renk_on=fg, renk_arka=bg, logo_var=logo_var))
+        db.session.commit()
+        ok('QR oluşturuldu.')
+    except Exception as e:
+        db.session.rollback()
+        print(f'QR oluşturma hatası: {e}')
+        err(f'QR oluşturulamadı: {e}')
+    return back
+
+
+@app.route('/r/<slug>/admin/qr_gorsel/<int:qid>')
+@login_required
+def t_qr_gorsel(slug, tenant, me, qid):
+    q = QRCodeItem.query.filter_by(id=qid, tenant_id=tenant.id).first_or_404()
+    return qr_response(q, tenant)
+
+
+@app.route('/r/<slug>/admin/qr_indir/<int:qid>')
+@login_required
+def t_qr_indir(slug, tenant, me, qid):
+    q = QRCodeItem.query.filter_by(id=qid, tenant_id=tenant.id).first_or_404()
+    fmt = 'svg' if request.args.get('fmt') == 'svg' else 'png'
+    return qr_response(q, tenant, attachment=True, fmt=fmt)
+
+
+@app.route('/static/uploads/<slug>/qrcodes/<path:dosya>')
+def qr_static_uyum(slug, dosya):
+    """Eski şablonlar QR resmini /static/uploads/<slug>/qrcodes/<dosya> adresinden ister.
+    Vercel'de bu dosyalar yok; QR'ı kayıtlı verisinden üretip döneriz (şablon değiştirmeden çalışır)."""
+    tenant = Tenant.query.filter_by(slug=slug, aktif=True).first_or_404()
+    q = QRCodeItem.query.filter_by(tenant_id=tenant.id, dosya=os.path.basename(dosya)).first_or_404()
+    return qr_response(q, tenant, attachment=bool(request.args.get('indir')))
+
+
+@app.route('/r/<slug>/qr.png')
+def menu_qr_public(slug):
+    """Menünün kendi QR'ı (giriş gerekmez). Taratınca canlı menü açılır."""
+    tenant = Tenant.query.filter_by(slug=slug, aktif=True).first_or_404()
+    buf = qr_png_bytes(default_menu_url(slug), '#000000', '#ffffff', None)
+    return send_file(buf, mimetype='image/png', as_attachment=bool(request.args.get('indir')),
+                     download_name=f'{slug}_menu_qr.png', max_age=0)
 
 
 @app.route('/r/<slug>/admin/qr_kilit/<int:qid>')
@@ -2276,7 +2675,7 @@ def t_qr_hazirla(slug, tenant, me, qid):
 @login_required
 def t_qr_iptal(slug, tenant, me, qid):
     q = QRCodeItem.query.filter_by(id=qid, tenant_id=tenant.id).first_or_404()
-    q.silme_hazir = False; db.session.commit(); ok('Ä°ptal edildi.')
+    q.silme_hazir = False; db.session.commit(); ok('İptal edildi.')
     return redirect(url_for('t_admin', slug=slug) + '#qrcodes')
 
 
@@ -2285,18 +2684,52 @@ def t_qr_iptal(slug, tenant, me, qid):
 def t_qr_sil(slug, tenant, me, qid):
     q = QRCodeItem.query.filter_by(id=qid, tenant_id=tenant.id).first_or_404()
     if not q.kilitli and q.silme_hazir:
-        fp = os.path.join(upload_dir(slug, 'qrcodes'), q.dosya)
-        if os.path.exists(fp): os.remove(fp)
-        db.session.delete(q); db.session.commit(); ok('QR silindi.')
-    else: err('Koşullar saÄŸlanmadı.')
+        try:
+            fp = _local_qr_file(slug, q.dosya)
+            db.session.delete(q); db.session.commit()
+            if fp:
+                try: os.remove(fp)
+                except OSError: pass
+            ok('QR silindi.')
+        except Exception as e:
+            db.session.rollback(); err(f'QR silinemedi: {e}')
+    else:
+        err('Silme koşulları sağlanmadı.')
     return redirect(url_for('t_admin', slug=slug) + '#qrcodes')
+
+
+def remap_menu_url(url, old_slug, new_slug, new_base=''):
+    """Yedek başka bir restorana/alan adına yüklenirken menü bağlantılarını yeni hedefe çevirir.
+    Böylece QR yanlışlıkla başka restoranın menüsüne gitmez."""
+    p = urlparse(url)
+    path, scheme, netloc = p.path, p.scheme, p.netloc
+    if old_slug and new_slug and old_slug != new_slug:
+        path = re.sub(rf'^/r/{re.escape(old_slug)}(?=/|$)', f'/r/{new_slug}', path)
+    if new_base and path.startswith('/r/'):
+        nb = urlparse(new_base)
+        if nb.scheme and nb.netloc:
+            scheme, netloc = nb.scheme, nb.netloc
+    return urlunparse((scheme, netloc, path, p.params, p.query, p.fragment))
+
+
+def _open_backup_zip(stream):
+    """Zip'i güvenle açar: dosya sayısı/boyut sınırı, yol güvenliği."""
+    zf = zipfile.ZipFile(stream)
+    infos = zf.infolist()
+    if len(infos) > 5000:
+        raise ValueError('Yedekte çok fazla dosya var.')
+    if sum(i.file_size for i in infos) > 150 * 1024 * 1024:
+        raise ValueError('Yedek çok büyük (açılmış boyut 150 MB üstü).')
+    for i in infos:
+        n = i.filename
+        if n.startswith('/') or '\\' in n or '..' in n.split('/'):
+            raise ValueError(f'Güvensiz dosya yolu: {n}')
+    return zf
 
 
 @app.route('/r/<slug>/admin/qr_yedek')
 @login_required
 def t_qr_yedek(slug, tenant, me):
-    import zipfile
-
     qrs = QRCodeItem.query.filter_by(tenant_id=tenant.id).order_by(QRCodeItem.id.asc()).all()
     payload = {
         'version': 1,
@@ -2305,62 +2738,46 @@ def t_qr_yedek(slug, tenant, me):
         'tenant_name': tenant.restoran_adi,
         'exported_at': datetime.utcnow().isoformat() + 'Z',
         'qrcodes': [
-            {
-                'id': q.id,
-                'isim': q.isim,
-                'hedef_url': q.hedef_url,
-                'dosya': q.dosya,
-                'kilitli': q.kilitli,
-                'silme_hazir': q.silme_hazir,
-                'renk_on': q.renk_on,
-                'renk_arka': q.renk_arka,
-                'logo_var': q.logo_var,
-            }
+            {'id': q.id, 'isim': q.isim, 'hedef_url': q.hedef_url, 'dosya': q.dosya,
+             'kilitli': q.kilitli, 'silme_hazir': q.silme_hazir, 'renk_on': q.renk_on,
+             'renk_arka': q.renk_arka, 'logo_var': q.logo_var}
             for q in qrs
         ],
     }
-
-    buf = BytesIO()
-    with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED) as z:
-        z.writestr('qr_backup.json', json.dumps(payload, ensure_ascii=False, indent=2))
-        base_dir = upload_dir(slug, 'qrcodes')
-        for q in qrs:
-            fp = os.path.join(base_dir, q.dosya)
-            if os.path.exists(fp):
-                z.write(fp, arcname=f'qrcodes/{q.dosya}')
-
-    buf.seek(0)
-    fname = f'qr_yedek_{slug}_{datetime.utcnow().strftime("%Y%m%d_%H%M%S")}.zip'
-    return send_file(buf, as_attachment=True, download_name=fname, mimetype='application/zip')
+    try:
+        logo = load_logo_source(tenant) if any(q.logo_var for q in qrs) else None
+        logo_bytes = logo.getvalue() if isinstance(logo, BytesIO) else None
+        buf = BytesIO()
+        with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr('qr_backup.json', json.dumps(payload, ensure_ascii=False, indent=2))
+            for q in qrs:
+                local = _local_qr_file(slug, q.dosya)
+                if local:
+                    z.write(local, arcname=f'qrcodes/{q.dosya}')
+                else:
+                    lg = BytesIO(logo_bytes) if (q.logo_var and logo_bytes) else (logo if q.logo_var else None)
+                    z.writestr(f'qrcodes/{q.dosya}', qr_png_bytes(q.hedef_url, q.renk_on, q.renk_arka, lg).getvalue())
+        buf.seek(0)
+        fname = f'qr_yedek_{slug}_{datetime.utcnow().strftime("%Y%m%d_%H%M%S")}.zip'
+        return send_file(buf, as_attachment=True, download_name=fname, mimetype='application/zip')
+    except Exception as e:
+        print(f'QR yedek hatası: {e}')
+        err(f'QR yedeği oluşturulamadı: {e}')
+        return redirect(url_for('t_admin', slug=slug) + '#qrcodes')
 
 
 @app.route('/r/<slug>/admin/qr_yukle', methods=['POST'])
 @login_required
 def t_qr_yukle(slug, tenant, me):
-    import zipfile
-
-    def _bool(v, default=False):
-        if v is None:
-            return default
-        if isinstance(v, bool):
-            return v
-        if isinstance(v, (int, float)):
-            return bool(v)
-        s = str(v).strip().lower()
-        if s in ('1', 'true', 'yes', 'on', 'evet'):
-            return True
-        if s in ('0', 'false', 'no', 'off', ''):
-            return False
-        return default
-
+    back = redirect(url_for('t_admin', slug=slug) + '#qrcodes')
     file = request.files.get('backup_file')
     if not file or not file.filename.lower().endswith('.zip'):
-        err('Geçerli bir QR yedeği (.zip) seç.')
-        return redirect(url_for('t_admin', slug=slug) + '#qrcodes')
+        err('Geçerli bir QR yedeği (.zip) seç.'); return back
 
-    restore_mode = request.form.get('restore_mode', 'replace')
+    # Güvenli varsayılan: merge. 'replace' ancak açıkça seçilirse.
+    restore_mode = 'replace' if request.form.get('restore_mode') == 'replace' else 'merge'
     try:
-        zf = zipfile.ZipFile(file.stream)
+        zf = _open_backup_zip(file.stream)
         names = set(zf.namelist())
         if 'qr_backup.json' not in names:
             raise ValueError('qr_backup.json bulunamadı.')
@@ -2368,57 +2785,56 @@ def t_qr_yukle(slug, tenant, me):
         if payload.get('type') != 'qr_backup':
             raise ValueError('Yedek türü QR değil.')
     except Exception as e:
-        err(f'Yedek okunamadı: {e}')
-        return redirect(url_for('t_admin', slug=slug) + '#qrcodes')
+        err(f'Yedek okunamadı: {e}'); return back
 
-    base_dir = upload_dir(slug, 'qrcodes')
-    os.makedirs(base_dir, exist_ok=True)
+    old_slug = payload.get('tenant_slug') or ''
+    items = payload.get('qrcodes') or []
+    if restore_mode == 'replace' and not items:
+        err('Yedekte QR yok; mevcut QR kodlar silinmedi.'); return back
 
-    if restore_mode == 'replace':
-        for old in QRCodeItem.query.filter_by(tenant_id=tenant.id).all():
-            try:
-                os.remove(os.path.join(base_dir, old.dosya))
-            except OSError:
-                pass
-            db.session.delete(old)
-        db.session.commit()
-
-    imported = 0
-    skipped = 0
-    for item in payload.get('qrcodes', []):
-        src_name = item.get('dosya') or f'{uuid.uuid4().hex}.png'
-        arc_name = f'qrcodes/{src_name}'
-        if arc_name not in names:
-            skipped += 1
-            continue
-
-        target_name = src_name
-        if restore_mode != 'replace':
-            root, ext = os.path.splitext(target_name)
-            idx = 1
-            while os.path.exists(os.path.join(base_dir, target_name)):
-                target_name = f'{root}_{idx}{ext or ".png"}'
-                idx += 1
-
-        with open(os.path.join(base_dir, target_name), 'wb') as out:
-            out.write(zf.read(arc_name))
-
-        db.session.add(QRCodeItem(
-            tenant_id=tenant.id,
-            isim=item.get('isim') or 'QR',
-            hedef_url=item.get('hedef_url') or f'{request.host_url}r/{slug}/',
-            dosya=target_name,
-            kilitli=_bool(item.get('kilitli'), True),
-            silme_hazir=_bool(item.get('silme_hazir'), False),
-            renk_on=item.get('renk_on') or '#000000',
-            renk_arka=item.get('renk_arka') or '#ffffff',
-            logo_var=_bool(item.get('logo_var'), False),
-        ))
-        imported += 1
-
-    db.session.commit()
-    ok(f'{imported} QR kod içe aktarıldı. {skipped} öğe atlandı.')
-    return redirect(url_for('t_admin', slug=slug) + '#qrcodes')
+    try:
+        existing = QRCodeItem.query.filter_by(tenant_id=tenant.id).all()
+        if restore_mode == 'replace':
+            for old in existing:
+                db.session.delete(old)
+            db.session.flush()
+            existing = []
+        seen = {(q.isim, q.hedef_url) for q in existing}
+        used_names = {q.dosya for q in existing}
+        imported = skipped = 0
+        for item in items:
+            url = remap_menu_url(str(item.get('hedef_url') or ''), old_slug, slug)
+            if not re.match(r'^https?://', url, re.I) or len(url) > 255:
+                skipped += 1; continue
+            isim = str(item.get('isim') or 'QR')[:100]
+            if (isim, url) in seen:
+                skipped += 1; continue
+            dosya = secure_filename(item.get('dosya') or '') or f'{uuid.uuid4().hex}.png'
+            if dosya in used_names:
+                dosya = f'{uuid.uuid4().hex}.png'
+            used_names.add(dosya); seen.add((isim, url))
+            arc = f'qrcodes/{item.get("dosya")}'
+            if arc in names and not IS_VERCEL:       # varsa PNG'yi de geri koy (yerelde)
+                try:
+                    with open(os.path.join(upload_dir(slug, 'qrcodes'), dosya), 'wb') as out:
+                        out.write(zf.read(arc))
+                except OSError:
+                    pass
+            db.session.add(QRCodeItem(
+                tenant_id=tenant.id, isim=isim, hedef_url=url, dosya=dosya,
+                kilitli=_as_bool(item.get('kilitli'), True),
+                silme_hazir=_as_bool(item.get('silme_hazir'), False),
+                renk_on=safe_color(item.get('renk_on'), '#000000'),
+                renk_arka=safe_color(item.get('renk_arka'), '#ffffff'),
+                logo_var=_as_bool(item.get('logo_var'), False)))
+            imported += 1
+        db.session.commit()      # silme + ekleme tek işlemde: hata olursa hiçbir şey değişmez
+        ok(f'{imported} QR kod içe aktarıldı. {skipped} öğe atlandı.')
+    except Exception as e:
+        db.session.rollback()
+        print(f'QR geri yükleme hatası: {e}')
+        err(f'QR geri yükleme başarısız, mevcut veriler korundu: {e}')
+    return back
 
 
 @app.route('/superadmin/sifre/<int:tid>', methods=['POST'])
@@ -2650,32 +3066,32 @@ def sa_iletisim(tid):
 @app.route('/r/<slug>/admin/kat_resim_sil/<int:kid>/<tip>')
 @login_required
 def t_kat_resim_sil(slug, tenant, me, kid, tip):
-    from flask import jsonify
     k = Kategori.query.filter_by(id=kid, tenant_id=tenant.id).first_or_404()
-    if tip == 'resim':
-        if k.resim:
-            try: os.remove(os.path.join(upload_dir(slug, 'kategoriler'), k.resim))
-            except: pass
-        k.resim = ''
-    elif tip == 'banner':
-        if k.banner:
-            try: os.remove(os.path.join(upload_dir(slug, 'kategoriler'), k.banner))
-            except: pass
-        k.banner = ''
-    db.session.commit()
+    if tip not in ('resim', 'banner'):
+        return jsonify({'ok': False, 'error': 'Geçersiz tip'}), 400
+    eski = getattr(k, tip)
+    setattr(k, tip, '')
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(e)}), 500
+    delete_stored_image(eski, slug, 'kategoriler')
     return jsonify({'ok': True})
 
 
 @app.route('/r/<slug>/admin/urun_resim_sil/<int:uid>')
 @login_required
 def t_urun_resim_sil(slug, tenant, me, uid):
-    from flask import jsonify
     u = Urun.query.filter_by(id=uid, tenant_id=tenant.id).first_or_404()
-    if u.resim:
-        try: os.remove(os.path.join(upload_dir(slug, 'urunler'), u.resim))
-        except: pass
+    eski = u.resim
     u.resim = ''
-    db.session.commit()
+    try:
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'error': str(e)}), 500
+    delete_stored_image(eski, slug, 'urunler')
     return jsonify({'ok': True})
 
 
@@ -2735,28 +3151,34 @@ def t_fiyat_pdf(slug, tenant, me):
 
     # Türkçe karakter desteÄŸi için font
     import os as _os
-    font_paths = [
-        'C:/Windows/Fonts/arial.ttf',
-        'C:/Windows/Fonts/calibri.ttf',
-        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
-        '/Library/Fonts/Arial.ttf',
-    ]
     font_name = 'Helvetica'
     font_bold = 'Helvetica-Bold'
-    for fp in font_paths:
-        if _os.path.exists(fp):
+    font_pairs = [
+        (_os.path.join(app.root_path, 'fonts', 'DejaVuSans.ttf'), _os.path.join(app.root_path, 'fonts', 'DejaVuSans-Bold.ttf')),
+        ('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'),
+        ('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf'),
+        ('C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/arialbd.ttf'),
+        ('/Library/Fonts/Arial.ttf', '/Library/Fonts/Arial Bold.ttf'),
+    ]
+    for reg_path, bold_path in font_pairs:
+        if _os.path.exists(reg_path):
             try:
-                pdfmetrics.registerFont(TTFont('TR', fp))
-                font_name = 'TR'
-                # Bold variant
-                bold_path = fp.replace('.ttf', 'bd.ttf').replace('arial', 'arialbd')
+                pdfmetrics.registerFont(TTFont('TR', reg_path))
+                font_name = font_bold = 'TR'
                 if _os.path.exists(bold_path):
                     pdfmetrics.registerFont(TTFont('TR-Bold', bold_path))
                     font_bold = 'TR-Bold'
-                else:
-                    font_bold = 'TR'
                 break
-            except: pass
+            except Exception as e:
+                print(f'PDF font yüklenemedi ({reg_path}): {e}')
+
+    # Türkçe font bulunamazsa (Vercel'de olabilir) harfleri ASCII'ye çevir: kutucuk/bozuk karakter çıkmasın
+    _TR_MAP = str.maketrans('çğıöşüÇĞİÖŞÜ', 'cgiosuCGIOSU')
+    def T(x):
+        x = str(x or '')
+        return x if font_name != 'Helvetica' else x.translate(_TR_MAP)
+    def TUP(x):
+        return T(str(x or '').replace('i', 'İ').replace('ı', 'I').upper())
 
     buffer = BytesIO()
     p = canvas.Canvas(buffer, pagesize=A4)
@@ -2766,7 +3188,7 @@ def t_fiyat_pdf(slug, tenant, me):
     # Başlık
     y = height - margin
     p.setFont(font_bold, 18)
-    p.drawCentredString(width/2, y, tenant.restoran_adi or 'Restoran')
+    p.drawCentredString(width/2, y, T(tenant.restoran_adi or 'Restoran'))
     y -= 0.7 * cm
     p.setFont(font_name, 10)
     p.setFillColorRGB(0.4, 0.4, 0.4)
@@ -2806,7 +3228,7 @@ def t_fiyat_pdf(slug, tenant, me):
         p.rect(margin, y - 0.3*cm, width - 2*margin, 0.7*cm, fill=1, stroke=0)
         p.setFillColorRGB(1, 1, 1)
         p.setFont(font_bold, 11)
-        p.drawString(margin + 0.3*cm, y - 0.05*cm, kat.isim.upper())
+        p.drawString(margin + 0.3*cm, y - 0.05*cm, TUP(kat.isim))
         y -= 1.2 * cm
 
         # Ürünler
@@ -2817,9 +3239,9 @@ def t_fiyat_pdf(slug, tenant, me):
                 y = height - margin
 
             p.setFont(font_bold, 10)
-            p.drawString(margin + 0.3*cm, y, u.isim)
+            p.drawString(margin + 0.3*cm, y, T(u.isim))
             p.setFont(font_bold, 10)
-            fiyat_str = f"{u.fiyat:,.2f} TL".replace(",", ".")
+            fiyat_str = format_try(u.fiyat) + ' TL'
             p.drawRightString(width - margin - 0.3*cm, y, fiyat_str)
 
             if u.aciklama:
@@ -2827,7 +3249,7 @@ def t_fiyat_pdf(slug, tenant, me):
                 p.setFont(font_name, 8)
                 p.setFillColorRGB(0.5, 0.5, 0.5)
                 aciklama = u.aciklama[:120] + ('...' if len(u.aciklama) > 120 else '')
-                p.drawString(margin + 0.3*cm, y, aciklama)
+                p.drawString(margin + 0.3*cm, y, T(aciklama))
                 p.setFillColorRGB(0, 0, 0)
 
             y -= 0.55 * cm
@@ -2850,6 +3272,412 @@ def t_fiyat_pdf(slug, tenant, me):
         download_name=f'{slug}_fiyat_listesi_{datetime.now().strftime("%Y%m%d")}.pdf',
         mimetype='application/pdf'
     )
+
+
+# ═══════════════════════════════════════════════════════════════
+#  TAM QR MENÜ YEDEKLEME / GERİ YÜKLEME
+#  Kapsam: restoran ayarları, kategoriler, ürünler (kalori/alerjen dahil), QR kodlar, görseller.
+#  Kapsam DIŞI (bilinçli): kullanıcı/şifreler, sipariş, yazıcı, builder, müşteri/tahsilat, lisans/ödeme.
+#
+#  TAŞIMA NOTLARI (başka sunucu/ortam):
+#   1) Yeni ortamda önce şemayı kur:  flask --app app init-db   (DATABASE_URL yeni veritabanını göstermeli)
+#   2) Restoranı süper admin panelinden oluştur (aynı veya yeni slug).
+#   3) Yeni ortamda SUPABASE_* (veya R2_*) env değişkenlerini tanımla; bucket Public olmalı.
+#   4) Yedeği 'gorseller=1' (görselleri pakete dahil et) ile indirirsen görseller yeni depoya yeniden yüklenir;
+#      indirmezsen yedek yalnızca URL'leri saklar -> ESKİ depo/bucket silinmemeli.
+#   5) Yeni alan adı kullanıyorsan geri yüklerken "Yeni alan adı" kutusunu doldur (QR bağlantıları güncellenir).
+#   6) Kullanıcılar yedeğe girmez: yeni ortamda restoran yöneticisini ayrıca oluştur.
+#   7) Vercel istek gövdesi sınırı ~4,5 MB: büyük yedekleri yerelde veya kendi sunucunda geri yükle.
+# ═══════════════════════════════════════════════════════════════
+BACKUP_VERSION = 2
+BACKUP_TENANT_FIELDS = ['restoran_adi', 'restoran_adi_en', 'whatsapp', 'instagram', 'konum_url',
+                        'wifi_sifresi', 'splash_text', 'tema', 'menu_gorunum', 'menu_modu', 'white_mod',
+                        'aktif_diller', 'kdv_dahil', 'acilis_saati', 'kapanis_saati',
+                        'service_fee_percentage']
+BACKUP_KAT_FIELDS = ['isim', 'isim_en', 'aciklama', 'aciklama_en', 'ikon', 'durum', 'sira']
+BACKUP_URUN_FIELDS = ['isim', 'isim_en', 'isim_ru', 'isim_it', 'isim_de', 'isim_fr', 'fiyat',
+                      'aciklama', 'aciklama_en', 'aciklama_ru', 'aciklama_it', 'aciklama_de', 'aciklama_fr',
+                      'durum', 'one_cikan', 'badge_yeni', 'badge_populer', 'badge_acili', 'aci_seviyesi',
+                      'alerjen_notu', 'alerjen_notu_en', 'kalori', 'servis_suresi_dk', 'calorie',
+                      'portion_weight', 'meat_origin', 'allergens', 'contains_alcohol', 'sira', 'urun_tipi']
+
+
+def storage_mode():
+    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY: return 'supabase'
+    if R2_ACCESS_KEY and R2_SECRET_KEY and R2_ENDPOINT: return 'r2'
+    return 'vercel-tmp' if IS_VERCEL else 'local'
+
+
+def _sha256(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def build_menu_backup(tenant, include_remote=False):
+    """Restoranın tüm QR menü verisini zip (BytesIO) olarak üretir."""
+    slug = tenant.slug
+    budget = {'left': 3_500_000 if IS_VERCEL else 200_000_000}
+    files, notes, cache = {}, [], {}
+
+    def add_file(raw, name_hint, url=None):
+        base = secure_filename(name_hint) or 'gorsel'
+        arc = f'images/{len(files) + 1:04d}_{base}'
+        files[arc] = raw
+        budget['left'] -= len(raw)
+        return {'kind': 'file', 'path': arc, 'url': url, 'sha256': _sha256(raw), 'size': len(raw)}
+
+    def img(value, sub):
+        v = (value or '').strip()
+        if not v:
+            return None
+        if v in cache:
+            return cache[v]
+        ref = None
+        if v.startswith(('http://', 'https://')):
+            ref = {'kind': 'url', 'url': v}
+            if include_remote:
+                try:
+                    r = http_req.get(v, timeout=15)
+                    if r.status_code == 200 and r.content and len(r.content) <= budget['left']:
+                        ref = add_file(r.content, os.path.basename(urlparse(v).path), v)
+                    else:
+                        notes.append(f'Pakete eklenemedi (boyut sınırı veya erişim): {v}')
+                except Exception as e:
+                    notes.append(f'İndirilemedi ({e}): {v}')
+        else:
+            ref = {'kind': 'missing', 'value': v}
+            for base in (app.config['UPLOAD_FOLDER'], '/tmp/uploads'):
+                p = os.path.join(base, slug, sub, os.path.basename(v))
+                if os.path.isfile(p):
+                    with open(p, 'rb') as fh:
+                        raw = fh.read()
+                    if len(raw) <= budget['left']:
+                        ref = add_file(raw, os.path.basename(v))
+                    break
+            if ref['kind'] == 'missing':
+                notes.append(f'Yerel görsel bulunamadı: {sub}/{v}')
+        cache[v] = ref
+        return ref
+
+    kats = Kategori.query.filter_by(tenant_id=tenant.id).order_by(Kategori.sira, Kategori.id).all()
+    urunler = Urun.query.filter_by(tenant_id=tenant.id).order_by(Urun.kategori_id, Urun.sira, Urun.id).all()
+    qrs = QRCodeItem.query.filter_by(tenant_id=tenant.id).order_by(QRCodeItem.id).all()
+
+    data = {
+        'tenant': {**{f: getattr(tenant, f) for f in BACKUP_TENANT_FIELDS},
+                   'slug': slug,
+                   'logo': img(tenant.logo, 'ayarlar'), 'banner': img(tenant.banner, 'ayarlar')},
+        'kategoriler': [{'ref': k.id, **{f: getattr(k, f) for f in BACKUP_KAT_FIELDS},
+                         'resim': img(k.resim, 'kategoriler'), 'banner': img(k.banner, 'kategoriler')}
+                        for k in kats],
+        'urunler': [{'ref': u.id, 'kategori_ref': u.kategori_id,
+                     **{f: getattr(u, f) for f in BACKUP_URUN_FIELDS},
+                     'resim': img(u.resim, 'urunler')} for u in urunler],
+        'qrcodes': [{'isim': q.isim, 'hedef_url': q.hedef_url, 'kilitli': q.kilitli,
+                     'renk_on': q.renk_on, 'renk_arka': q.renk_arka, 'logo_var': q.logo_var}
+                    for q in qrs],
+    }
+    data_raw = json.dumps(data, ensure_ascii=False, indent=1, default=str).encode('utf-8')
+
+    # Okunabilir QR PNG'leri (bilgi amaçlı; geri yükleme bunlara ihtiyaç duymaz)
+    qr_pngs = {}
+    try:
+        logo = load_logo_source(tenant) if any(q.logo_var for q in qrs) else None
+        logo_bytes = logo.getvalue() if isinstance(logo, BytesIO) else None
+        for q in qrs:
+            if budget['left'] < 200_000: break
+            lg = BytesIO(logo_bytes) if (q.logo_var and logo_bytes) else (logo if (q.logo_var and isinstance(logo, str)) else None)
+            raw = qr_png_bytes(q.hedef_url, q.renk_on, q.renk_arka, lg).getvalue()
+            qr_pngs[f'qrcodes/{q.id}_{secure_filename(q.isim) or "qr"}.png'] = raw
+            budget['left'] -= len(raw)
+    except Exception as e:
+        notes.append(f'QR PNG önizlemeleri eklenemedi: {e}')
+
+    manifest = {
+        'type': 'menu_full_backup', 'version': BACKUP_VERSION, 'app': 'qrmenu',
+        'exported_at': datetime.utcnow().isoformat() + 'Z',
+        'tenant_slug': slug, 'tenant_name': tenant.restoran_adi,
+        'storage_mode': storage_mode(), 'includes_remote_images': bool(include_remote),
+        'counts': {'kategori': len(kats), 'urun': len(urunler), 'qr': len(qrs), 'gorsel_dosyasi': len(files)},
+        'data_sha256': _sha256(data_raw),
+        'files': [{'path': p, 'sha256': _sha256(b), 'size': len(b)} for p, b in files.items()],
+        'notes': notes,
+        'excluded': ['kullanicilar', 'builder', 'siparis', 'yazici', 'musteri/tahsilat', 'lisans/odeme'],
+    }
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False, indent=2))
+        z.writestr('data.json', data_raw)
+        for p, b in files.items(): z.writestr(p, b)
+        for p, b in qr_pngs.items(): z.writestr(p, b)
+    buf.seek(0)
+    return buf, manifest
+
+
+def _apply_fields(obj, src, fields, keep_existing=False):
+    """Yedekteki değerleri model kolon tiplerine göre güvenle uygular."""
+    cols = type(obj).__table__.columns
+    for f in fields:
+        if f not in src or src[f] is None:
+            continue
+        val, t = src[f], cols[f].type
+        if isinstance(t, db.Boolean):
+            val = _as_bool(val)
+        elif isinstance(t, db.Integer):
+            val = parse_int(val, None)
+            if val is None: continue
+        elif isinstance(t, db.Float):
+            val = parse_price(val)
+            if val is None: continue
+        elif isinstance(t, db.JSON) or f == 'allergens':
+            val = normalize_allergens(val)
+        elif isinstance(t, db.Text):
+            val = str(val)
+        elif isinstance(t, db.String):
+            val = str(val)[:t.length] if t.length else str(val)
+        if keep_existing and val in ('', None) and getattr(obj, f):
+            continue
+        setattr(obj, f, val)
+
+
+def _restore_image(ref, zf, names, slug, sub, report, uploaded):
+    if not ref:
+        return None
+    if isinstance(ref, str):
+        return ref
+    kind = ref.get('kind')
+    if kind == 'url':
+        return ref.get('url') or None
+    if kind == 'file':
+        path = ref.get('path')
+        if path not in names:
+            report['eksik'].append(path or '?')
+            return ref.get('url') or None
+        raw = zf.read(path)
+        if ref.get('sha256') and _sha256(raw) != ref['sha256']:
+            raise ValueError(f'Görsel bütünlük hatası: {path}')
+        ext = os.path.splitext(path)[1].lstrip('.').lower()
+        if ext not in ALLOWED_EXT:
+            ext = 'jpg'
+        ctype = {'png': 'image/png', 'webp': 'image/webp', 'gif': 'image/gif'}.get(ext, 'image/jpeg')
+        value = store_file(BytesIO(raw), slug, sub, f'{uuid.uuid4().hex}.{ext}', ctype)
+        uploaded.append(value)
+        report['gorsel'] += 1
+        return value
+    if kind == 'missing':
+        report['eksik'].append(str(ref.get('value')))
+    return None
+
+
+@app.route('/r/<slug>/admin/menu_yedek')
+@login_required
+def t_menu_yedek(slug, tenant, me):
+    try:
+        buf, manifest = build_menu_backup(tenant, include_remote=(request.args.get('gorseller') == '1'))
+        fname = f'menu_yedek_{slug}_{datetime.utcnow().strftime("%Y%m%d_%H%M%S")}.zip'
+        return send_file(buf, as_attachment=True, download_name=fname, mimetype='application/zip', max_age=0)
+    except Exception as e:
+        print(f'Menü yedek hatası: {e}')
+        err(f'Yedek oluşturulamadı: {e}')
+        return redirect(url_for('t_yedek_sayfa', slug=slug))
+
+
+@app.route('/r/<slug>/admin/menu_yukle', methods=['POST'])
+@login_required
+def t_menu_yukle(slug, tenant, me):
+    back = redirect(url_for('t_yedek_sayfa', slug=slug))
+    file = request.files.get('backup_file')
+    if not file or not file.filename.lower().endswith('.zip'):
+        err('Geçerli bir menü yedeği (.zip) seçin.'); return back
+
+    mode = 'replace' if request.form.get('restore_mode') == 'replace' else 'merge'
+    if mode == 'replace' and request.form.get('confirm_replace', '').strip().upper() != 'SIFIRLA':
+        err('Sıfırlayarak yüklemek için onay kutusuna SIFIRLA yazın. Hiçbir şey değiştirilmedi.'); return back
+    restore_settings = bool(request.form.get('restore_settings'))
+    restore_qr = bool(request.form.get('restore_qr'))
+    new_base = clean(request.form.get('yeni_alan_adi')).rstrip('/')
+    if new_base and not re.match(r'^https?://[^/\s]+$', new_base, re.I):
+        err('Yeni alan adı https://ornek.com biçiminde olmalı.'); return back
+
+    # 1) Yedeği oku ve doğrula (veritabanına dokunmadan)
+    try:
+        zf = _open_backup_zip(file.stream)
+        names = set(zf.namelist())
+        manifest = json.loads(zf.read('manifest.json').decode('utf-8'))
+        if manifest.get('type') != 'menu_full_backup':
+            raise ValueError('Bu bir tam menü yedeği değil.')
+        if int(manifest.get('version', 0)) > BACKUP_VERSION:
+            raise ValueError('Yedek daha yeni bir sürümle alınmış; uygulamayı güncelleyin.')
+        data_raw = zf.read('data.json')
+        if manifest.get('data_sha256') and _sha256(data_raw) != manifest['data_sha256']:
+            raise ValueError('data.json bütünlük kontrolü başarısız (dosya bozulmuş olabilir).')
+        data = json.loads(data_raw.decode('utf-8'))
+    except Exception as e:
+        err(f'Yedek okunamadı: {e}'); return back
+
+    old_slug = manifest.get('tenant_slug') or ''
+    if old_slug and old_slug != slug and not request.form.get('confirm_other'):
+        err(f'Bu yedek "{old_slug}" restoranına ait. Başka restorana yüklemek için '
+            f'"Farklı restoran yedeği" kutusunu işaretleyin. Hiçbir şey değiştirilmedi.'); return back
+    kats_in, urun_in = data.get('kategoriler') or [], data.get('urunler') or []
+    if mode == 'replace' and not kats_in and not urun_in:
+        err('Yedekte kategori/ürün yok; mevcut veriler korundu.'); return back
+
+    # 2) Tek işlemde uygula: hata olursa tamamı geri alınır
+    report = {'kat_yeni': 0, 'kat_guncel': 0, 'urun_yeni': 0, 'urun_guncel': 0, 'urun_atla': 0,
+              'qr': 0, 'qr_atla': 0, 'gorsel': 0, 'eksik': []}
+    uploaded = []
+    try:
+        if mode == 'replace':
+            Urun.query.filter_by(tenant_id=tenant.id).delete(synchronize_session=False)
+            Kategori.query.filter_by(tenant_id=tenant.id).delete(synchronize_session=False)
+            if restore_qr:
+                QRCodeItem.query.filter_by(tenant_id=tenant.id).delete(synchronize_session=False)
+            db.session.flush()
+        keep = (mode == 'merge')
+
+        if restore_settings and data.get('tenant'):
+            td = data['tenant']
+            _apply_fields(tenant, td, BACKUP_TENANT_FIELDS, keep_existing=keep)
+            for fld in ('logo', 'banner'):
+                val = _restore_image(td.get(fld), zf, names, slug, 'ayarlar', report, uploaded)
+                if val: setattr(tenant, fld, val)
+
+        cat_by_name = {(k.isim or '').strip().lower(): k
+                       for k in Kategori.query.filter_by(tenant_id=tenant.id).all()}
+        cat_ref = {}
+        for c in kats_in:
+            nm = str(c.get('isim') or '').strip()
+            if not nm:
+                continue
+            k = cat_by_name.get(nm.lower())
+            if k:
+                _apply_fields(k, c, BACKUP_KAT_FIELDS, keep_existing=keep); report['kat_guncel'] += 1
+            else:
+                k = Kategori(tenant_id=tenant.id, isim=nm[:80])
+                _apply_fields(k, c, BACKUP_KAT_FIELDS)
+                db.session.add(k); db.session.flush(); report['kat_yeni'] += 1
+            for fld in ('resim', 'banner'):
+                val = _restore_image(c.get(fld), zf, names, slug, 'kategoriler', report, uploaded)
+                if val: setattr(k, fld, val)
+            cat_by_name[nm.lower()] = k
+            cat_ref[c.get('ref')] = k
+
+        prod_by_key = {((u.kategori_id), (u.isim or '').strip().lower()): u
+                       for u in Urun.query.filter_by(tenant_id=tenant.id).all()}
+        for p in urun_in:
+            nm = str(p.get('isim') or '').strip()
+            k = cat_ref.get(p.get('kategori_ref'))
+            fiyat = parse_price(p.get('fiyat'))
+            if not nm or not k or fiyat is None or fiyat < 0:
+                report['urun_atla'] += 1
+                continue
+            u = prod_by_key.get((k.id, nm.lower()))
+            if u:
+                _apply_fields(u, p, BACKUP_URUN_FIELDS, keep_existing=keep); report['urun_guncel'] += 1
+            else:
+                u = Urun(tenant_id=tenant.id, kategori_id=k.id, isim=nm[:120], fiyat=fiyat)
+                _apply_fields(u, p, BACKUP_URUN_FIELDS)
+                db.session.add(u); report['urun_yeni'] += 1
+            u.kategori_id = k.id
+            u.fiyat = fiyat
+            val = _restore_image(p.get('resim'), zf, names, slug, 'urunler', report, uploaded)
+            if val: u.resim = val
+            prod_by_key[(k.id, nm.lower())] = u
+
+        if restore_qr:
+            seen = {(q.isim, q.hedef_url) for q in QRCodeItem.query.filter_by(tenant_id=tenant.id).all()}
+            for q in data.get('qrcodes') or []:
+                url = remap_menu_url(str(q.get('hedef_url') or ''), old_slug, slug, new_base)
+                isim = str(q.get('isim') or 'QR')[:100]
+                if not re.match(r'^https?://', url, re.I) or len(url) > 255 or (isim, url) in seen:
+                    report['qr_atla'] += 1
+                    continue
+                seen.add((isim, url))
+                db.session.add(QRCodeItem(
+                    tenant_id=tenant.id, isim=isim, hedef_url=url, dosya=f'{uuid.uuid4().hex}.png',
+                    kilitli=_as_bool(q.get('kilitli'), True), silme_hazir=False,
+                    renk_on=safe_color(q.get('renk_on'), '#000000'),
+                    renk_arka=safe_color(q.get('renk_arka'), '#ffffff'),
+                    logo_var=_as_bool(q.get('logo_var'), False)))
+                report['qr'] += 1
+
+        stamp_price_update(tenant)
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        for u_ in uploaded:                       # yarım kalan yüklemeleri temizle
+            delete_stored_image(u_, slug)
+        print(f'Menü geri yükleme hatası: {e}')
+        msg = str(e)
+        if 'foreign key' in msg.lower() or 'integrity' in msg.lower():
+            msg = ('Bu restoranda sipariş/builder gibi bağlı kayıtlar var; "sıfırla" yapılamadı. '
+                   '"Birleştir" modunu kullanın.')
+        err(f'Geri yükleme BAŞARISIZ, mevcut verileriniz değişmedi: {msg}')
+        return back
+
+    ok(f'Geri yüklendi ({"sıfırlayarak" if mode == "replace" else "birleştirerek"}): '
+       f'{report["kat_yeni"]} yeni / {report["kat_guncel"]} güncellenen kategori, '
+       f'{report["urun_yeni"]} yeni / {report["urun_guncel"]} güncellenen ürün, '
+       f'{report["qr"]} QR, {report["gorsel"]} görsel yüklendi.')
+    if report['urun_atla']:
+        err(f'{report["urun_atla"]} ürün atlandı (ad/fiyat/kategori geçersiz).')
+    if report['eksik']:
+        err('Pakette bulunamayan görseller: ' + ', '.join(report['eksik'][:8]) +
+            (' ...' if len(report['eksik']) > 8 else ''))
+    return back
+
+
+_YEDEK_HTML = '''<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yedekleme - {{ tenant.restoran_adi }}</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--card:#f5f5f7;--bd:#d2d2d7;--ac:#c77d00}
+@media (prefers-color-scheme:dark){:root{--bg:#111;--fg:#f2f2f2;--card:#1c1c1e;--bd:#3a3a3c;--ac:#ffb020}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin:14px 0}
+h1{font-size:22px}h2{font-size:17px;margin:0 0 8px}
+a.btn,button{display:inline-block;background:var(--ac);color:#000;border:0;border-radius:8px;padding:10px 14px;font-weight:600;text-decoration:none;cursor:pointer}
+label{display:block;margin:8px 0}input[type=text],input[type=file]{width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg)}
+.msg{padding:10px 12px;border-radius:8px;margin:8px 0}.success{background:#1f7a3a33}.error{background:#c0392b33}.warning{background:#d3a40033}
+small{opacity:.75}
+</style></head><body><main>
+<p><a href="{{ url_for('t_admin', slug=tenant.slug) }}">← Panele dön</a></p>
+<h1>Menü Yedekleme / Geri Yükleme</h1>
+{% for cat, m in msgs %}<div class="msg {{ cat }}">{{ m }}</div>{% endfor %}
+<div class="card"><h2>Mevcut veri</h2>
+{{ stats.kat }} kategori · {{ stats.urun }} ürün · {{ stats.qr }} QR kod · Depolama: <b>{{ mode }}</b></div>
+
+<div class="card"><h2>1) Yedek al</h2>
+<p><a class="btn" href="{{ url_for('t_menu_yedek', slug=tenant.slug) }}">Yedeği indir (.zip)</a></p>
+<p><a href="{{ url_for('t_menu_yedek', slug=tenant.slug, gorseller=1) }}">Görselleri de pakete dahil et</a><br>
+<small>Başka sunucuya/depoya taşırken bunu kullanın. Vercel'de yanıt sınırı ~4,5 MB olduğundan büyük menülerde görseller pakete girmeyebilir (rapor edilir).
+Kullanıcılar, sipariş, yazıcı ve builder yedeğe dahil değildir.</small></p></div>
+
+<div class="card"><h2>2) Yedeği geri yükle</h2>
+<form method="post" action="{{ url_for('t_menu_yukle', slug=tenant.slug) }}" enctype="multipart/form-data">
+<label>Yedek dosyası (.zip)<input type="file" name="backup_file" accept=".zip" required></label>
+<label><input type="radio" name="restore_mode" value="merge" checked> <b>Birleştir</b> – mevcutları koru; aynı adlı kategori/ürünleri güncelle, yenileri ekle (hiçbir şey silinmez)</label>
+<label><input type="radio" name="restore_mode" value="replace"> <b>Sıfırla ve yükle</b> – bu restoranın kategori/ürün (ve QR) verisini silip yedekten yeniden kur</label>
+<label>Sıfırla seçtiyseniz onay için <b>SIFIRLA</b> yazın<input type="text" name="confirm_replace" autocomplete="off"></label>
+<label><input type="checkbox" name="restore_settings" value="1" checked> Restoran ayarlarını (ad, tema, saatler, logo/banner…) da yükle</label>
+<label><input type="checkbox" name="restore_qr" value="1" checked> QR kodları da yükle</label>
+<label><input type="checkbox" name="confirm_other" value="1"> Farklı bir restoranın yedeği (bilerek yüklüyorum)</label>
+<label>Yeni alan adı (isteğe bağlı) – QR bağlantılarını bu adrese çevirir<input type="text" name="yeni_alan_adi" placeholder="https://menu.ornek.com"></label>
+<p><button type="submit">Geri yükle</button></p>
+<small>İşlem tek seferde yapılır; hata olursa mevcut verileriniz değişmeden kalır. Sıfırlamadan önce yedek almanız önerilir.</small>
+</form></div>
+</main></body></html>'''
+
+
+@app.route('/r/<slug>/admin/yedek')
+@login_required
+def t_yedek_sayfa(slug, tenant, me):
+    stats = {'kat': Kategori.query.filter_by(tenant_id=tenant.id).count(),
+             'urun': Urun.query.filter_by(tenant_id=tenant.id).count(),
+             'qr': QRCodeItem.query.filter_by(tenant_id=tenant.id).count()}
+    return render_template_string(_YEDEK_HTML, tenant=tenant, stats=stats, mode=storage_mode(),
+                                  msgs=get_flashed_messages(with_categories=True))
 
 
 # API Endpoints for Admin Data Integration
@@ -2897,29 +3725,7 @@ def api_products(slug):
     """Get products for mobile app"""
     tenant = Tenant.query.filter_by(slug=slug, aktif=True).first_or_404()
     products = Urun.query.filter_by(tenant_id=tenant.id, durum=True).order_by(Urun.sira, Urun.id).all()
-    
-    result = []
-    for prod in products:
-        result.append({
-            'id': prod.id,
-            'kategori_id': prod.kategori_id,
-            'isim': prod.isim,
-            'isim_en': prod.isim_en or prod.isim,
-            'fiyat': prod.fiyat,
-            'aciklama': prod.aciklama,
-            'aciklama_en': prod.aciklama_en or prod.aciklama,
-            'resim': prod.resim,
-            'one_cikan': prod.one_cikan,
-            'badge_yeni': prod.badge_yeni,
-            'badge_populer': prod.badge_populer,
-            'badge_acili': prod.badge_acili,
-            'aci_seviyesi': prod.aci_seviyesi,
-            'alerjen_notu': prod.alerjen_notu,
-            'alerjen_notu_en': prod.alerjen_notu_en or prod.alerjen_notu,
-            'sira': prod.sira
-        })
-    
-    return jsonify(result)
+    return jsonify([product_to_dict(prod) for prod in products])
 
 @app.route('/api/featured/<slug>')
 def api_featured(slug):
@@ -2942,6 +3748,12 @@ def api_featured(slug):
         })
     
     return jsonify(result)
+
+
+@app.errorhandler(413)
+def too_large(e):
+    err('Dosya çok büyük. Lütfen daha küçük bir görsel yükleyin (önerilen: 4 MB altı).')
+    return redirect(request.referrer or '/')
 
 
 if __name__ == '__main__':
