@@ -11,6 +11,7 @@ from flask_socketio import SocketIO, emit
 from sqlalchemy import text
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
+from urllib.parse import quote
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-change-in-prod')
@@ -53,6 +54,40 @@ R2_SECRET_KEY  = os.environ.get('R2_SECRET_KEY')
 R2_ENDPOINT    = os.environ.get('R2_ENDPOINT')
 R2_BUCKET      = os.environ.get('R2_BUCKET_NAME', 'qrmenu')
 R2_PUBLIC_URL  = os.environ.get('R2_PUBLIC_URL', '')
+
+# Supabase Storage ayarları (Vercel'de env variable)
+SUPABASE_URL            = os.environ.get('SUPABASE_URL', '').rstrip('/')
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY', '')
+SUPABASE_STORAGE_BUCKET = os.environ.get('SUPABASE_STORAGE_BUCKET', 'uploads')
+IS_VERCEL               = bool(os.environ.get('VERCEL'))
+
+
+def upload_to_supabase(file_obj, object_path, content_type='image/jpeg'):
+    """Dosyayı Supabase Storage'a yükler, public URL döndürür.
+    Başarısızlıkta Exception fırlatır."""
+    clean_path = str(object_path).strip('/')
+    quoted_path = quote(clean_path, safe='/')
+
+    # Dosya içeriğini bytes olarak al
+    if hasattr(file_obj, 'seek'):
+        try:
+            file_obj.seek(0)
+        except Exception:
+            pass
+    data = file_obj.read()
+
+    upload_url = f'{SUPABASE_URL}/storage/v1/object/{SUPABASE_STORAGE_BUCKET}/{quoted_path}'
+    headers = {
+        'Authorization': f'Bearer {SUPABASE_SERVICE_ROLE_KEY}',
+        'apikey': SUPABASE_SERVICE_ROLE_KEY,
+        'Content-Type': content_type,
+        'x-upsert': 'true',
+    }
+    resp = http_req.post(upload_url, headers=headers, data=data, timeout=30)
+    if resp.status_code not in (200, 201):
+        raise RuntimeError(f'Supabase upload hatası ({resp.status_code}): {resp.text[:300]}')
+
+    return f'{SUPABASE_URL}/storage/v1/object/public/{SUPABASE_STORAGE_BUCKET}/{quoted_path}'
 
 # Jinja2 global: şablonlarda {{ now() }} kullanımı için
 def _now(): return datetime.now()
@@ -452,8 +487,9 @@ class Yazici(db.Model):
 #  YARDIMCILAR
 # â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 def upload_dir(slug, sub=''):
-    path = os.path.join(app.config['UPLOAD_FOLDER'], slug, sub) if sub \
-           else os.path.join(app.config['UPLOAD_FOLDER'], slug)
+    # Vercel'de dosya sistemi salt okunur; sadece /tmp yazılabilir
+    base = '/tmp/uploads' if IS_VERCEL else app.config['UPLOAD_FOLDER']
+    path = os.path.join(base, slug, sub) if sub else os.path.join(base, slug)
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -488,6 +524,9 @@ def save_img(file, slug, sub, process=True):
         return None
     ext  = secure_filename(file.filename).rsplit('.', 1)[1].lower()
     name = f'{uuid.uuid4().hex}.{ext}'
+    content_type = {
+        'png': 'image/png', 'webp': 'image/webp', 'gif': 'image/gif',
+    }.get(ext, 'image/jpeg')
 
     # Görseli işle (resize/optimize)
     if process:
@@ -496,18 +535,37 @@ def save_img(file, slug, sub, process=True):
             file = processed
             ext = 'jpg'  # İşlenmiş görseller JPEG formatında
             name = f'{uuid.uuid4().hex}.{ext}'
+            content_type = 'image/jpeg'
+        elif hasattr(file, 'seek'):
+            try:
+                file.seek(0)  # işleme başarısızsa orijinal dosyayı baştan oku
+            except Exception:
+                pass
 
-    # Cloudflare R2'ye yükle
+    key = f'{slug}/{sub}/{name}'.strip('/') if sub else f'{slug}/{name}'
+
+    # 1) Supabase Storage (öncelikli)
+    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
+        try:
+            print(f'Supabase upload başlıyor: {key}')
+            url = upload_to_supabase(file, key, content_type)
+            print(f'Supabase upload başarılı: {url}')
+            return url
+        except Exception as e:
+            print(f'Supabase upload hatası: {e}')
+            flash(f'Supabase upload hatası: {str(e)}', 'error')
+            return None
+
+    # 2) Cloudflare R2
     if R2_ACCESS_KEY and R2_SECRET_KEY and R2_ENDPOINT:
         try:
             s3 = boto3.client('s3',
                 aws_access_key_id=R2_ACCESS_KEY,
                 aws_secret_access_key=R2_SECRET_KEY,
                 endpoint_url=R2_ENDPOINT)
-            key = f'{slug}/{sub}/{name}'.strip('/')
             print(f'R2 upload başlıyor: {key}')
             s3.upload_fileobj(file, R2_BUCKET, key,
-                ExtraArgs={'ContentType': 'image/jpeg'})
+                ExtraArgs={'ContentType': content_type})
             url = f'{R2_PUBLIC_URL.rstrip("/")}/{key}'
             print(f'R2 upload başarılı: {url}')
             return url
@@ -516,9 +574,16 @@ def save_img(file, slug, sub, process=True):
             flash(f'R2 upload hatası: {str(e)}', 'error')
             return None
 
-    # R2 ayarları yoksa local'e kaydet
+    # 3) Local (Vercel'de /tmp) fallback
     try:
-        file.save(os.path.join(upload_dir(slug, sub), name))
+        target = os.path.join(upload_dir(slug, sub), name)
+        if hasattr(file, 'save'):
+            file.save(target)
+        else:  # BytesIO (process_image çıktısı)
+            if hasattr(file, 'seek'):
+                file.seek(0)
+            with open(target, 'wb') as f:
+                f.write(file.read())
         return name
     except Exception as e:
         print(f'Local upload hatası: {e}')
