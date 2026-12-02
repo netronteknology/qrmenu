@@ -4130,6 +4130,96 @@
         #featuredGrid .product-top,
         #featuredGrid .detail-btn { display: none !important; }
 
+        /* ════════════════════════════════════════════════════
+           ÖNE ÇIKANLAR — DİKKAT ÇEKEN EFEKT
+           • Fotoğrafın etrafında dönen altın "kuyruklu yıldız" halkası
+           • Nefes alan altın parıltı
+           • Sağ üstte parlayan yıldız rozeti
+           • Sayfa açılınca sırayla belirme
+           Hepsi renkleri temadan (--gold) alır; hareket azaltma ayarı açıksa durur.
+           ════════════════════════════════════════════════════ */
+        #featuredGrid.featured { padding: 10px 6px 14px !important; }
+
+        #featuredGrid .feature-card {
+            animation: featIn .55s cubic-bezier(.22, 1, .36, 1) backwards;
+        }
+        #featuredGrid .feature-card:nth-child(1) { animation-delay: .05s; }
+        #featuredGrid .feature-card:nth-child(2) { animation-delay: .13s; }
+        #featuredGrid .feature-card:nth-child(3) { animation-delay: .21s; }
+        #featuredGrid .feature-card:nth-child(4) { animation-delay: .29s; }
+        #featuredGrid .feature-card:nth-child(n+5) { animation-delay: .35s; }
+        @keyframes featIn {
+            from { opacity: 0; transform: translateY(10px) scale(.88); }
+            to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* Dönen altın halka */
+        #featuredGrid .feature-card::before {
+            content: "";
+            position: absolute;
+            top: -4px; left: 0;
+            width: 78px; height: 78px;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg,
+                transparent 0deg, transparent 190deg,
+                var(--gold) 260deg, var(--gold-2, var(--gold)) 315deg,
+                #fff6d6 348deg, transparent 360deg);
+            -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+                    mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+            animation: featSpin 3.4s linear infinite;
+            will-change: transform;
+            pointer-events: none;
+            z-index: 0;
+        }
+        #featuredGrid .feature-card:nth-child(2n)::before { animation-duration: 4s;   animation-delay: -1.1s; }
+        #featuredGrid .feature-card:nth-child(3n)::before { animation-duration: 3.1s; animation-delay: -2s; }
+        @keyframes featSpin { to { transform: rotate(360deg); } }
+
+        /* Nefes alan parıltı + fotoğraf her zaman halkanın önünde */
+        #featuredGrid .feature-card .feature-img {
+            z-index: 1 !important;
+            border-width: 2px !important;
+            box-shadow: 0 0 10px 1px rgba(243, 156, 18, .35), 0 4px 14px rgba(0, 0, 0, .3) !important;
+            box-shadow: 0 0 10px 1px color-mix(in srgb, var(--gold) 45%, transparent), 0 4px 14px rgba(0, 0, 0, .3) !important;
+            animation: featGlow 2.6s ease-in-out infinite;
+        }
+        #featuredGrid .feature-card:nth-child(2n) .feature-img { animation-delay: -.9s; }
+        @keyframes featGlow {
+            0%, 100% { filter: brightness(1)    saturate(1); }
+            50%      { filter: brightness(1.08) saturate(1.12); }
+        }
+        #featuredGrid .feature-card .feature-img img { transition: transform .5s ease !important; }
+        #featuredGrid .feature-card:hover .feature-img img { transform: scale(1.08) !important; }
+
+        /* Yıldız rozeti */
+        #featuredGrid .feature-card::after {
+            content: "\2605";
+            position: absolute;
+            top: -3px; right: 2px;
+            width: 17px; height: 17px;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 50%;
+            font-size: 10px; line-height: 1;
+            color: #2a1a00;
+            background: linear-gradient(135deg, #fff1b8, var(--gold-2, var(--gold)) 55%, var(--gold));
+            box-shadow: 0 0 8px rgba(243, 156, 18, .75), 0 1px 3px rgba(0, 0, 0, .4);
+            z-index: 3;
+            pointer-events: none;
+            animation: featStar 2.2s ease-in-out infinite;
+        }
+        #featuredGrid .feature-card:nth-child(2n)::after { animation-delay: -1s; }
+        @keyframes featStar {
+            0%, 100% { transform: scale(1)    rotate(0deg); }
+            50%      { transform: scale(1.18) rotate(14deg); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #featuredGrid .feature-card,
+            #featuredGrid .feature-card::before,
+            #featuredGrid .feature-card::after,
+            #featuredGrid .feature-card .feature-img { animation: none !important; }
+        }
+
         /* ── Premium tap feedback ── */
         #featuredGrid .feature-card.feature-card-tapped {
             animation: featureCardTap .35s cubic-bezier(.34, 1.56, .64, 1) !important;
