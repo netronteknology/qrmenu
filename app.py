@@ -118,7 +118,7 @@ def get_menu_data(tenant_slug):
         return {}
     
     # Kategorileri ve ürünleri getir
-    kategoriler = Kategori.query.filter_by(tenant_id=tenant.id, durum=True).order_by(Kategori.sira).all()
+    kategoriler = Kategori.query.filter_by(tenant_id=tenant.id, durum=True).order_by(Kategori.sira, Kategori.id.desc()).all()
     
     menu_data = {
         'tenant': {
@@ -146,7 +146,7 @@ def get_menu_data(tenant_slug):
     
     # Kategorileri ekle
     for kat in kategoriler:
-        urunler = Urun.query.filter_by(kategori_id=kat.id, durum=True).order_by(Urun.sira).all()
+        urunler = Urun.query.filter_by(kategori_id=kat.id, durum=True).order_by(Urun.sira, Urun.id.desc()).all()
         
         category_data = {
             'id': kat.id,
@@ -228,9 +228,9 @@ def format_price_filter(price):
     return f"{price:.2f} TL"
 
 
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 #  MODELLER
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 
 class Tenant(db.Model):
     id              = db.Column(db.Integer, primary_key=True)
@@ -379,7 +379,7 @@ class Musteri(db.Model):
     ilce          = db.Column(db.String(60),  default='')
     notlar        = db.Column(db.Text,        default='')
     created_at    = db.Column(db.DateTime,    default=db.func.now())
-    # Restoranlar bu müşteriye backref ile baÄŸlı
+    # Restoranlar bu müşteriye backref ile bağlı
     restoranlar   = db.relationship('Tenant', backref='musteri', lazy=True)
     tahsilatlar   = db.relationship('Tahsilat', backref='musteri', lazy=True)
 
@@ -473,9 +473,9 @@ class Yazici(db.Model):
     created_at    = db.Column(db.DateTime, default=db.func.now())
 
 
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 #  YARDIMCILAR
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 def upload_dir(slug, sub=''):
     # Vercel'de dosya sistemi salt okunur; sadece /tmp yazılabilir
     base = '/tmp/uploads' if IS_VERCEL else app.config['UPLOAD_FOLDER']
@@ -685,6 +685,13 @@ def parse_price(v):
     return round(n, 2)
 
 
+def _fit(model, field, value):
+    """Metni kolonun izin verdiği uzunluğa kırpar (uzun girişte veritabanı hatası olmasın)."""
+    v = '' if value is None else str(value)
+    ln = getattr(model.__table__.columns[field].type, 'length', None)
+    return v[:ln] if ln else v
+
+
 def parse_int(v, default=0, lo=None, hi=None):
     try:
         n = int(str(v).strip())
@@ -848,14 +855,14 @@ def product_to_dict(urun):
         'isim_it': urun.isim_it or urun.isim_en or urun.isim,
         'isim_de': urun.isim_de or urun.isim_en or urun.isim,
         'isim_fr': urun.isim_fr or urun.isim_en or urun.isim,
-        'fiyat': urun.fiyat,
-        'aciklama': urun.aciklama,
-        'aciklama_en': urun.aciklama_en or urun.aciklama,
+        'fiyat': float(urun.fiyat or 0),
+        'aciklama': urun.aciklama or '',
+        'aciklama_en': urun.aciklama_en or urun.aciklama or '',
         'aciklama_ru': urun.aciklama_ru or urun.aciklama_en or urun.aciklama,
         'aciklama_it': urun.aciklama_it or urun.aciklama_en or urun.aciklama,
         'aciklama_de': urun.aciklama_de or urun.aciklama_en or urun.aciklama,
         'aciklama_fr': urun.aciklama_fr or urun.aciklama_en or urun.aciklama,
-        'resim': urun.resim,
+        'resim': urun.resim or '',   # None olursa şablon çökmesin
         'one_cikan': bool(urun.one_cikan),
         'badge_yeni': bool(urun.badge_yeni),
         'badge_populer': bool(urun.badge_populer),
@@ -978,9 +985,9 @@ def ensure_schema():
         db.session.rollback()
 
 
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-#  VERÄ°TABANI BAÅLATMA (Sadece local SQLite için)
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
+#  VERİTABANI BAŞLATMA (Sadece local SQLite için)
+# ══════════════════════════════════════════════
 # Vercel/PostgreSQL production'da database zaten var, initialization gerekmiyor
 # DATABASE_URL kontrolü ile SQLite tespiti (application context gerektirmez)
 _db_url = os.environ.get('DATABASE_URL', 'sqlite:///saas.db')
@@ -1002,7 +1009,7 @@ if 'sqlite' in _db_url:
             db.session.commit()
 
 
-# â”€â”€ Dekoratörler â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# ── Dekoratörler ─────────────────────────────
 @app.cli.command('init-db')
 def init_db_command():
     """Yeni ortamda tabloları kurar/eksik kolonları ekler:  flask --app app init-db"""
@@ -1050,9 +1057,9 @@ def ctx():
     return {'sa': SuperAdmin.query.get(sid) if sid else None}
 
 
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 #  QR ÜRETİCİ
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 def make_qr(url, fg='#000000', bg='#ffffff', logo=None):
     def h(c):
         c = c.lstrip('#')
@@ -1097,9 +1104,9 @@ def make_qr(url, fg='#000000', bg='#ffffff', logo=None):
     return img
 
 
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 #  SÜPER ADMİN
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 @app.route('/')
 def root(): return redirect(url_for('sa_login'))
 
@@ -1372,9 +1379,9 @@ def sa_musteri_ata(tid):
     return redirect(url_for('sa_panel') + '#restoranlar')
 
 
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 #  MÜŞTERİ MENÜSÜ (herkese açık)
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 @app.route('/r/<slug>/')
 def menu(slug):
     tenant = Tenant.query.filter_by(slug=slug, aktif=True).first_or_404()
@@ -1735,9 +1742,9 @@ def urun_goruntule(slug, uid):
     return '', 204
 
 
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 #  TENANT LOGIN/LOGOUT
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 @app.route('/r/<slug>/admin/login', methods=['GET','POST'])
 def t_login(slug):
     tenant = Tenant.query.filter_by(slug=slug, aktif=True).first_or_404()
@@ -1758,9 +1765,9 @@ def t_logout(slug):
     return redirect(url_for('t_login', slug=slug))
 
 
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-#  TENANT ADMÄ°N PANELÄ°
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
+#  TENANT ADMİN PANELİ
+# ══════════════════════════════════════════════
 @app.route('/r/<slug>/admin')
 @login_required
 def t_admin(slug, tenant, me):
@@ -1779,43 +1786,58 @@ def t_admin(slug, tenant, me):
         standard_allergens=STANDARD_ALLERGENS)
 
 
-# â”€â”€ Ayarlar â”€â”€
+# ── Ayarlar ──
 @app.route('/r/<slug>/admin/ayarlar', methods=['POST'])
 @login_required
 def t_ayarlar(slug, tenant, me):
-    tenant.restoran_adi    = clean(request.form.get('restoran_adi'), tenant.restoran_adi)
-    tenant.restoran_adi_en = clean(request.form.get('restoran_adi_en'))
-    tenant.whatsapp        = clean(request.form.get('whatsapp'))
-    tenant.instagram       = clean(request.form.get('instagram'))
-    tenant.konum_url       = clean(request.form.get('konum_url'))
-    tenant.wifi_sifresi    = clean(request.form.get('wifi_sifresi'))
-    tenant.splash_text     = clean(request.form.get('splash_text'), tenant.splash_text)
-    tenant.acilis_saati    = normalize_time(request.form.get('acilis_saati'), tenant.acilis_saati or '10:00')
-    tenant.kapanis_saati   = normalize_time(request.form.get('kapanis_saati'), tenant.kapanis_saati or '23:30')
-    tema = request.form.get('tema', '').strip()
-    if tema in ('amber', 'zeytin', 'gece'):
-        tenant.tema = tema
-    tenant.white_mod    = bool(request.form.get('white_mod'))
-    menu_mod = request.form.get('menu_modu', 'klasik')
-    tenant.menu_modu = menu_mod if menu_mod in ('klasik', 'builder') else 'klasik'
-    gorunum = request.form.get('menu_gorunum', 'liste')
-    tenant.menu_gorunum = gorunum if gorunum in ('liste', 'grid') else 'liste'
-    tenant.kdv_dahil = bool(request.form.get('kdv_dahil'))
+    back = redirect(url_for('t_admin', slug=slug) + '#ayarlar')
+    f = request.form
     try:
-        tenant.service_fee_percentage = max(0.0, float(request.form.get('service_fee_percentage') or 0))
-    except (TypeError, ValueError):
-        tenant.service_fee_percentage = 0
-    # Aktif diller
-    secili = request.form.getlist('aktif_diller')
-    if 'tr' not in secili:
-        secili.insert(0, 'tr')  # Türkçe her zaman aktif
-    tenant.aktif_diller = ','.join(s for s in secili if s in SUPPORTED_LANGS)
-    logo   = save_img(request.files.get('logo'),   slug, 'ayarlar')
-    banner = save_img(request.files.get('banner'), slug, 'ayarlar')
-    if logo:   tenant.logo   = logo
-    if banner: tenant.banner = banner
-    db.session.commit(); ok('Ayarlar kaydedildi.')
-    return redirect(url_for('t_admin', slug=slug) + '#ayarlar')
+        tenant.restoran_adi    = _fit(Tenant, 'restoran_adi', clean(f.get('restoran_adi'), tenant.restoran_adi))
+        tenant.restoran_adi_en = _fit(Tenant, 'restoran_adi_en', clean(f.get('restoran_adi_en')))
+        tenant.whatsapp        = _fit(Tenant, 'whatsapp', clean(f.get('whatsapp')))
+        tenant.instagram       = _fit(Tenant, 'instagram', clean(f.get('instagram')))
+        tenant.konum_url       = _fit(Tenant, 'konum_url', clean(f.get('konum_url')))
+        tenant.wifi_sifresi    = _fit(Tenant, 'wifi_sifresi', clean(f.get('wifi_sifresi')))
+        tenant.splash_text     = _fit(Tenant, 'splash_text', clean(f.get('splash_text'), tenant.splash_text))
+        tenant.acilis_saati    = normalize_time(f.get('acilis_saati'), tenant.acilis_saati or '10:00')
+        tenant.kapanis_saati   = normalize_time(f.get('kapanis_saati'), tenant.kapanis_saati or '23:30')
+        tema = f.get('tema', '').strip()
+        if tema in ('amber', 'zeytin', 'gece'):
+            tenant.tema = tema
+        tenant.white_mod = bool(f.get('white_mod'))
+        menu_mod = f.get('menu_modu', 'klasik')
+        tenant.menu_modu = menu_mod if menu_mod in ('klasik', 'builder') else 'klasik'
+        gorunum = f.get('menu_gorunum', 'liste')
+        tenant.menu_gorunum = gorunum if gorunum in ('liste', 'grid') else 'liste'
+        tenant.kdv_dahil = bool(f.get('kdv_dahil'))
+        fee = parse_price(f.get('service_fee_percentage') or 0)
+        tenant.service_fee_percentage = min(100.0, max(0.0, fee)) if fee is not None else 0.0
+        secili = f.getlist('aktif_diller')
+        if 'tr' not in secili:
+            secili.insert(0, 'tr')  # Türkçe her zaman aktif
+        tenant.aktif_diller = ','.join(s_ for s_ in secili if s_ in SUPPORTED_LANGS)
+
+        logo_secildi   = bool(request.files.get('logo') and request.files['logo'].filename)
+        banner_secildi = bool(request.files.get('banner') and request.files['banner'].filename)
+        logo   = save_img(request.files.get('logo'),   slug, 'ayarlar')
+        banner = save_img(request.files.get('banner'), slug, 'ayarlar')
+        if logo:   tenant.logo   = logo
+        if banner: tenant.banner = banner
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        print(f'Ayarlar kaydetme hatası: {e}')
+        err(f'Ayarlar kaydedilemedi: {e}')
+        return back
+
+    eksik = [ad for ad, secildi, yuklendi in (('Logo', logo_secildi, logo), ('Banner', banner_secildi, banner))
+             if secildi and not yuklendi]
+    if eksik:
+        err('Ayarlar kaydedildi ancak yüklenemeyen görsel: ' + ', '.join(eksik) + ' (nedeni yukarıda).')
+    else:
+        ok('Ayarlar kaydedildi.' + (' Logo güncellendi.' if logo else '') + (' Banner güncellendi.' if banner else ''))
+    return back
 
 
 @app.route('/r/<slug>/admin/gorsel_kaldir', methods=['POST'])
@@ -1964,44 +1986,75 @@ def add_builder_examples(slug):
     return _add_builder_examples(slug, tenant, me)
 
 
-# â”€â”€ Kategoriler â”€â”€
+# ── Kategoriler ──
 @app.route('/r/<slug>/admin/kat_ekle', methods=['POST'])
 @login_required
 def t_kat_ekle(slug, tenant, me):
-    isim = clean(request.form.get('isim'))
+    back = redirect(url_for('t_admin', slug=slug) + '#kategoriler')
+    isim = _fit(Kategori, 'isim', clean(request.form.get('isim')))
     if not isim:
-        err('Ad zorunludur.')
-    elif Kategori.query.filter_by(tenant_id=tenant.id, isim=isim).first():
-        err('Bu isim zaten var.')
-    else:
+        err('Ad zorunludur.'); return back
+    if Kategori.query.filter(Kategori.tenant_id == tenant.id,
+                             db.func.lower(Kategori.isim) == isim.lower()).first():
+        err('Bu isimde bir kategori zaten var.'); return back
+    try:
+        r_sec = bool(request.files.get('resim') and request.files['resim'].filename)
+        b_sec = bool(request.files.get('banner') and request.files['banner'].filename)
         resim  = save_img(request.files.get('resim'),  slug, 'kategoriler')
         banner = save_img(request.files.get('banner'), slug, 'kategoriler')
         db.session.add(Kategori(tenant_id=tenant.id, isim=isim,
-            isim_en=clean(request.form.get('isim_en'), isim),
+            isim_en=_fit(Kategori, 'isim_en', clean(request.form.get('isim_en'), isim)),
             resim=resim or '', banner=banner or '', durum=True))
-        db.session.commit(); ok('Kategori eklendi.')
-    return redirect(url_for('t_admin', slug=slug) + '#kategoriler')
+        db.session.commit()
+        if (r_sec and not resim) or (b_sec and not banner):
+            err('Kategori eklendi ancak görsel yüklenemedi (nedeni yukarıda).')
+        else:
+            ok('Kategori eklendi.')
+    except Exception as e:
+        db.session.rollback(); print(f'Kategori ekleme hatası: {e}')
+        err(f'Kategori eklenemedi: {e}')
+    return back
 
 
 @app.route('/r/<slug>/admin/kat_duzenle/<int:kid>', methods=['POST'])
 @login_required
 def t_kat_duzenle(slug, tenant, me, kid):
+    back = redirect(url_for('t_admin', slug=slug) + '#kategoriler')
     k = Kategori.query.filter_by(id=kid, tenant_id=tenant.id).first_or_404()
-    k.isim = clean(request.form.get('isim'), k.isim)
-    k.isim_en = clean(request.form.get('isim_en'))
-    yeni        = save_img(request.files.get('resim'),  slug, 'kategoriler')
-    yeni_banner = save_img(request.files.get('banner'), slug, 'kategoriler')
-    if yeni:        k.resim  = yeni
-    if yeni_banner: k.banner = yeni_banner
-    db.session.commit(); ok('Güncellendi.')
-    return redirect(url_for('t_admin', slug=slug) + '#kategoriler')
+    yeni_isim = _fit(Kategori, 'isim', clean(request.form.get('isim'), k.isim))
+    if yeni_isim.lower() != (k.isim or '').lower() and Kategori.query.filter(
+            Kategori.tenant_id == tenant.id, Kategori.id != k.id,
+            db.func.lower(Kategori.isim) == yeni_isim.lower()).first():
+        err('Bu isimde başka bir kategori var, güncellenmedi.'); return back
+    try:
+        k.isim = yeni_isim
+        if 'isim_en' in request.form:
+            k.isim_en = _fit(Kategori, 'isim_en', clean(request.form.get('isim_en'), yeni_isim))
+        r_sec = bool(request.files.get('resim') and request.files['resim'].filename)
+        b_sec = bool(request.files.get('banner') and request.files['banner'].filename)
+        yeni        = save_img(request.files.get('resim'),  slug, 'kategoriler')
+        yeni_banner = save_img(request.files.get('banner'), slug, 'kategoriler')
+        if yeni:        k.resim  = yeni
+        if yeni_banner: k.banner = yeni_banner
+        db.session.commit()
+        if (r_sec and not yeni) or (b_sec and not yeni_banner):
+            err('Kategori güncellendi ancak görsel yüklenemedi (nedeni yukarıda).')
+        else:
+            ok('Güncellendi.')
+    except Exception as e:
+        db.session.rollback(); print(f'Kategori güncelleme hatası: {e}')
+        err(f'Kategori güncellenemedi: {e}')
+    return back
 
 
 @app.route('/r/<slug>/admin/kat_durum/<int:kid>')
 @login_required
 def t_kat_durum(slug, tenant, me, kid):
     k = Kategori.query.filter_by(id=kid, tenant_id=tenant.id).first_or_404()
-    k.durum = not k.durum; db.session.commit(); ok('Güncellendi.')
+    try:
+        k.durum = not k.durum; db.session.commit(); ok('Güncellendi.')
+    except Exception as e:
+        db.session.rollback(); err(f'Güncellenemedi: {e}')
     return redirect(url_for('t_admin', slug=slug) + '#kategoriler')
 
 
@@ -2009,14 +2062,19 @@ def t_kat_durum(slug, tenant, me, kid):
 @login_required
 def t_kat_sil(slug, tenant, me, kid):
     k = Kategori.query.filter_by(id=kid, tenant_id=tenant.id).first_or_404()
-    db.session.delete(k); db.session.commit(); ok('Silindi.')
+    n = Urun.query.filter_by(kategori_id=k.id, tenant_id=tenant.id).count()
+    if n:
+        # Veri kaybını önle: ürünlü kategori sessizce silinmez
+        err(f'"{k.isim}" kategorisinde {n} ürün var, silinmedi. Önce ürünleri başka kategoriye taşıyın '
+            f'veya silin (ya da kategoriyi pasif yapın).')
+    else:
+        try:
+            db.session.delete(k); db.session.commit(); ok('Silindi.')
+        except Exception as e:
+            db.session.rollback(); err(f'Kategori silinemedi: {e}')
     return redirect(url_for('t_admin', slug=slug) + '#kategoriler')
 
 
-# â”€â”€ Ürünler â”€â”€
-
-
-# ── AI Çeviri Route ──────────────────────────────────────
 @app.route('/r/<slug>/admin/ai_cevir', methods=['POST'])
 @login_required
 def t_ai_cevir(slug, tenant, me):
@@ -2051,7 +2109,7 @@ def t_ai_cevir(slug, tenant, me):
 
     api_key = os.environ.get('ANTHROPIC_API_KEY', '')
     if not api_key:
-        return jsonify({'error': 'ANTHROPIC_API_KEY eksik. .env dosyasına ekleyin.'}), 500
+        return jsonify({'error': 'ANTHROPIC_API_KEY tanımlı değil. Vercel > Settings > Environment Variables bölümüne ekleyip yeniden deploy edin.'}), 500
 
     try:
         resp = http_req.post(
@@ -2062,11 +2120,11 @@ def t_ai_cevir(slug, tenant, me):
                 'content-type': 'application/json',
             },
             json={
-                'model': 'claude-haiku-4-5-20251001',
+                'model': os.environ.get('TRANSLATE_MODEL', 'claude-haiku-4-5-20251001'),
                 'max_tokens': 800,
                 'messages': [{'role': 'user', 'content': prompt}]
             },
-            timeout=25
+            timeout=9 if IS_VERCEL else 25      # Vercel fonksiyon süre sınırına takılmasın
         )
         resp.raise_for_status()
         raw  = resp.json()['content'][0]['text']
@@ -2074,8 +2132,10 @@ def t_ai_cevir(slug, tenant, me):
         if not m:
             return jsonify({'error': 'Geçersiz yanıt'}), 500
         return jsonify(json.loads(m.group()))
+    except http_req.exceptions.Timeout:
+        return jsonify({'error': 'Çeviri servisi zamanında yanıt vermedi, tekrar deneyin.'}), 504
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': f'Çeviri hatası: {e}'}), 500
 # ─────────────────────────────────────────────────────────
 
 def _form_text(name, limit=None):
@@ -2198,7 +2258,10 @@ def t_urun_duzenle(slug, tenant, me, uid):
 @login_required
 def t_urun_durum(slug, tenant, me, uid):
     u = Urun.query.filter_by(id=uid, tenant_id=tenant.id).first_or_404()
-    u.durum = not u.durum; db.session.commit(); ok('Güncellendi.')
+    try:
+        u.durum = not u.durum; db.session.commit(); ok('Güncellendi.')
+    except Exception as e:
+        db.session.rollback(); err(f'Güncellenemedi: {e}')
     return redirect(url_for('t_admin', slug=slug) + '#urunler')
 
 
@@ -2206,7 +2269,10 @@ def t_urun_durum(slug, tenant, me, uid):
 @login_required
 def t_urun_one(slug, tenant, me, uid):
     u = Urun.query.filter_by(id=uid, tenant_id=tenant.id).first_or_404()
-    u.one_cikan = not u.one_cikan; db.session.commit(); ok('Güncellendi.')
+    try:
+        u.one_cikan = not u.one_cikan; db.session.commit(); ok('Güncellendi.')
+    except Exception as e:
+        db.session.rollback(); err(f'Güncellenemedi: {e}')
     return redirect(url_for('t_admin', slug=slug) + '#urunler')
 
 
@@ -2374,7 +2440,7 @@ def t_builder_secenek_sil(slug, tenant, me, sid):
     return redirect(url_for('t_builder_grup_secenekleri', slug=slug, gid=grup.id))
 
 
-# â”€â”€ Excel Aktarım â”€â”€
+# ── Excel Aktarım ──
 @app.route('/r/<slug>/admin/excel_sablon')
 @login_required
 def t_excel_sablon(slug, tenant, me):
@@ -2449,23 +2515,28 @@ def t_excel_yukle(slug, tenant, me):
         return jsonify({'ok': False, 'mesaj': 'Hiç ürün aktarılamadı.', 'hatalar': hatalar[:10]})
 
 
-# â”€â”€ Kullanıcılar â”€â”€
+# ── Kullanıcılar ──
 @app.route('/r/<slug>/admin/kullanici_ekle', methods=['POST'])
 @login_required
 def t_kullanici_ekle(slug, tenant, me):
+    back = redirect(url_for('t_admin', slug=slug) + '#kullanicilar')
     if not me.is_superuser:
-        err('Yetkisiz.'); return redirect(url_for('t_admin', slug=slug) + '#kullanicilar')
-    uname = clean(request.form.get('username'))
-    pw    = request.form.get('password','')
+        err('Yetkisiz.'); return back
+    uname = _fit(Kullanici, 'username', clean(request.form.get('username')))
+    pw    = request.form.get('password', '')
     if not uname or not pw:
-        err('Ad ve şifre zorunlu.')
-    elif Kullanici.query.filter_by(tenant_id=tenant.id, username=uname).first():
-        err('Bu kullanıcı adı var.')
-    else:
+        err('Kullanıcı adı ve şifre zorunlu.'); return back
+    if len(pw) < 6:
+        err('Şifre en az 6 karakter olmalı.'); return back
+    if Kullanici.query.filter_by(tenant_id=tenant.id, username=uname).first():
+        err('Bu kullanıcı adı zaten var.'); return back
+    try:
         u = Kullanici(tenant_id=tenant.id, username=uname,
                       is_superuser=bool(request.form.get('is_superuser')))
         u.set_password(pw); db.session.add(u); db.session.commit(); ok('Kullanıcı eklendi.')
-    return redirect(url_for('t_admin', slug=slug) + '#kullanicilar')
+    except Exception as e:
+        db.session.rollback(); err(f'Kullanıcı eklenemedi: {e}')
+    return back
 
 
 @app.route('/r/<slug>/admin/kullanici_sil/<int:kid>')
@@ -2488,12 +2559,19 @@ def t_sifre(slug, tenant, me, kid):
     if not me.is_superuser and u.id != me.id:
         err('Yetkisiz.'); return redirect(url_for('t_admin', slug=slug) + '#kullanicilar')
     pw = request.form.get('new_password','')
-    if not pw: err('Åifre boş olamaz.')
-    else: u.set_password(pw); db.session.commit(); ok('Åifre güncellendi.')
+    if not pw:
+        err('Şifre boş olamaz.')
+    elif len(pw) < 6:
+        err('Şifre en az 6 karakter olmalı.')
+    else:
+        try:
+            u.set_password(pw); db.session.commit(); ok('Şifre güncellendi.')
+        except Exception as e:
+            db.session.rollback(); err(f'Şifre güncellenemedi: {e}')
     return redirect(url_for('t_admin', slug=slug) + '#kullanicilar')
 
 
-# â”€â”€ QR Kodlar â”€â”€
+# ── QR Kodlar ──
 def safe_color(v, default):
     v = (v or '').strip()
     if re.fullmatch(r'#[0-9a-fA-F]{6}', v):
@@ -2843,7 +2921,7 @@ def sa_sifre(tid):
     t = Tenant.query.get_or_404(tid)
     pw = request.form.get('new_password', '').strip()
     if not pw:
-        err('Åifre boş olamaz.')
+        err('Şifre boş olamaz.')
         return redirect(url_for('sa_panel'))
     u = Kullanici.query.filter_by(tenant_id=t.id, is_superuser=True).first()
     if not u:
@@ -2855,9 +2933,9 @@ def sa_sifre(tid):
     return redirect(url_for('sa_panel'))
 
 
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 #  MÜŞTERİ YÖNETİMİ
-# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ══════════════════════════════════════════════
 
 
 @app.route('/superadmin/musteri_ekle', methods=['POST'])
@@ -3057,12 +3135,12 @@ def sa_iletisim(tid):
     t.iletisim_notu = (request.form.get('iletisim_notu') or '').strip()
     t.son_iletisim  = datetime.now()
     db.session.commit()
-    ok('Ä°letişim notu güncellendi.')
+    ok('İletişim notu güncellendi.')
     return redirect(url_for('sa_panel'))
 
 
 
-# â”€â”€ Resim Kaldır â”€â”€
+# ── Resim Kaldır ──
 @app.route('/r/<slug>/admin/kat_resim_sil/<int:kid>/<tip>')
 @login_required
 def t_kat_resim_sil(slug, tenant, me, kid, tip):
@@ -3095,29 +3173,35 @@ def t_urun_resim_sil(slug, tenant, me, uid):
     return jsonify({'ok': True})
 
 
-# â”€â”€ Sıralama â”€â”€
+# ── Sıralama ──
 @app.route('/r/<slug>/admin/kat_sirala', methods=['POST'])
 @login_required
 def t_kat_sirala(slug, tenant, me):
-    from flask import jsonify
-    ids = request.json.get('ids', [])
-    for i, kid in enumerate(ids):
-        k = Kategori.query.filter_by(id=kid, tenant_id=tenant.id).first()
-        if k: k.sira = i
-    db.session.commit()
-    return jsonify({'ok': True})
+    ids = [parse_int(x, None) for x in ((request.get_json(silent=True) or {}).get('ids') or [])]
+    try:
+        for i, kid in enumerate(x for x in ids if x is not None):
+            k = Kategori.query.filter_by(id=kid, tenant_id=tenant.id).first()
+            if k: k.sira = i
+        db.session.commit()
+        return jsonify({'ok': True})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'mesaj': f'Sıralama kaydedilemedi: {e}'}), 500
 
 
 @app.route('/r/<slug>/admin/urun_sirala', methods=['POST'])
 @login_required
 def t_urun_sirala(slug, tenant, me):
-    from flask import jsonify
-    ids = request.json.get('ids', [])
-    for i, uid in enumerate(ids):
-        u = Urun.query.filter_by(id=uid, tenant_id=tenant.id).first()
-        if u: u.sira = i
-    db.session.commit()
-    return jsonify({'ok': True})
+    ids = [parse_int(x, None) for x in ((request.get_json(silent=True) or {}).get('ids') or [])]
+    try:
+        for i, uid in enumerate(x for x in ids if x is not None):
+            u = Urun.query.filter_by(id=uid, tenant_id=tenant.id).first()
+            if u: u.sira = i
+        db.session.commit()
+        return jsonify({'ok': True})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'ok': False, 'mesaj': f'Sıralama kaydedilemedi: {e}'}), 500
 
 
 @app.route('/r/<slug>/admin/hizli_fiyat/<int:uid>', methods=['POST'])
@@ -3137,7 +3221,7 @@ def t_hizli_fiyat(slug, tenant, me, uid):
 @app.route('/r/<slug>/admin/fiyat_pdf')
 @login_required
 def t_fiyat_pdf(slug, tenant, me):
-    """Yasal fiyat listesi PDF'i (Fiyat Etiketi YönetmeliÄŸi'ne uygun)"""
+    """Yasal fiyat listesi PDF'i (Fiyat Etiketi Yönetmeliği'ne uygun)"""
     from io import BytesIO
     from datetime import datetime
     try:
@@ -3149,7 +3233,7 @@ def t_fiyat_pdf(slug, tenant, me):
     except ImportError:
         return 'PDF kütüphanesi eksik. Terminalde çalıştırın: pip install reportlab', 500
 
-    # Türkçe karakter desteÄŸi için font
+    # Türkçe karakter desteği için font
     import os as _os
     font_name = 'Helvetica'
     font_bold = 'Helvetica-Bold'
@@ -3211,7 +3295,7 @@ def t_fiyat_pdf(slug, tenant, me):
 
     # Kategoriler
     p.setFillColorRGB(0, 0, 0)
-    kategoriler = Kategori.query.filter_by(tenant_id=tenant.id, durum=True).order_by(Kategori.sira, Kategori.id).all()
+    kategoriler = Kategori.query.filter_by(tenant_id=tenant.id, durum=True).order_by(Kategori.sira, Kategori.id.desc()).all()
 
     for kat in kategoriler:
         urunler = [u for u in kat.urunler if u.durum]
@@ -3223,7 +3307,7 @@ def t_fiyat_pdf(slug, tenant, me):
             p.showPage()
             y = height - margin
 
-        # Kategori başlıÄŸı
+        # Kategori başlığı
         p.setFillColorRGB(0.95, 0.61, 0.07)
         p.rect(margin, y - 0.3*cm, width - 2*margin, 0.7*cm, fill=1, stroke=0)
         p.setFillColorRGB(1, 1, 1)
@@ -3704,7 +3788,7 @@ def api_tenant(slug):
 def api_categories(slug):
     """Get categories for mobile app"""
     tenant = Tenant.query.filter_by(slug=slug, aktif=True).first_or_404()
-    categories = Kategori.query.filter_by(tenant_id=tenant.id, durum=True).order_by(Kategori.sira, Kategori.id).all()
+    categories = Kategori.query.filter_by(tenant_id=tenant.id, durum=True).order_by(Kategori.sira, Kategori.id.desc()).all()
     
     result = []
     for cat in categories:
