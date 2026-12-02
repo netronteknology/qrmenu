@@ -2497,9 +2497,13 @@
             border-color: rgba(255,255,255,.09);
         }
 
-        .product-origin { display: none !important; }
-        .product-alcohol-warning { display: none !important; }
-        .legal-badges { display: none !important; }
+        /* Yasal bilgiler (kalori, gramaj, köken, alkol) kartta görünür.
+           Izgara (grid) görünümünde kart küçük olduğu için yukarıdaki body[data-gorunum="grid"]
+           kuralı bunları gizler; bilgiler ürüne tıklayınca açılan pencerede gösterilir. */
+        .product-origin { display: block; margin-top: 3px; font-size: .64rem; font-weight: 600; color: var(--muted); }
+        .product-alcohol-warning { display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; font-size: .64rem; font-weight: 700; color: #ff8a9b; }
+        .product-alcohol-warning i { font-size: .6rem; }
+        .legal-badges { display: flex; }
 
         .allergen-tags {
             display: flex;
@@ -4691,6 +4695,7 @@
 
 
 
+        {% if one_cikan_urunler %}
         <div class="section-title" id="featuredTitle" data-i18n="ui_featured_products">Öne Çıkan Ürünler</div>
         <div class="featured" id="featuredGrid">
             {% for urun in one_cikan_urunler[:12] %}
@@ -4722,6 +4727,7 @@
             </a>
             {% endfor %}
         </div>
+        {% endif %}
 
         <div class="section-title" id="menuTitle" data-i18n="ui_categories">Kategoriler</div>
         <div class="empty-state" id="emptyState" data-i18n="ui_empty_state">Aradığınız kritere uygun ürün bulunamadı.</div>
@@ -4755,7 +4761,11 @@
                              data-urun-id="{{ urun.id }}"
                              onclick="handleProductClick(this, event)"
                              style="{% if urun.urun_tipi == 'builder' %}cursor: pointer;{% endif %}">
+                            {% if urun.resim %}
                             <img src="{% if urun.resim.startswith('http') %}{{ urun.resim }}{% else %}/static/uploads/{{ tenant.slug }}/urunler/{{ urun.resim }}{% endif %}" alt="{{ urun.isim }}" onclick="handleProductClick(this, event)" style="cursor: pointer;">
+                            {% else %}
+                            <div class="product-img-placeholder"><i class="fas fa-utensils"></i></div>
+                            {% endif %}
                             <div class="product-body">
                                 <div class="product-top">
                                     <div>
@@ -5820,6 +5830,7 @@
                     const alrjEl = this.querySelector('.allergen-tags');
                     const legal  = this.querySelector('.legal-badges');
                     const origin = this.querySelector('.product-origin.tr') || this.querySelector('.product-origin');
+                    const alcohol = this.querySelector('.product-alcohol-warning.tr') || this.querySelector('.product-alcohol-warning');
 
                     const gmImg        = document.getElementById('gmImg');
                     const gmName       = document.getElementById('gmName');
@@ -5851,6 +5862,10 @@
                     if (legal && legal.children.length > 0) gmLegal.innerHTML = legal.innerHTML;
                     if (origin && origin.textContent.trim()) {
                         gmLegal.innerHTML += '<span style="font-size:.72rem;color:var(--muted);background:rgba(255,255,255,.06);padding:2px 8px;border-radius:99px;display:inline-block">' + origin.textContent.trim() + '</span>';
+                    }
+
+                    if (alcohol && alcohol.textContent.trim()) {
+                        gmLegal.innerHTML += '<span style="font-size:.72rem;color:#ff8a9b;background:rgba(255,90,120,.08);padding:2px 8px;border-radius:99px;display:inline-block">' + alcohol.textContent.trim() + '</span>';
                     }
 
                     // Alerjenler
@@ -5999,6 +6014,7 @@
                 window.location.href = '/r/{{ tenant.slug }}/builder/' + urunId;
             } else {
                 const img = productCard.querySelector('img');
+                if (!img) return;   // resmi olmayan ürün: büyütülecek görsel yok
                 const name = productCard.querySelector('.product-name.tr').textContent;
                 openProductLightbox(img.src, name, event);
             }
