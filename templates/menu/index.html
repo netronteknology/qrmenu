@@ -2,6 +2,10 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
+    {% set browser_color = '#f7f4ef' if tenant.white_mod else {'zeytin': '#f6efe6', 'gece': '#050310'}.get(tenant.tema or '', '#060606') %}
+    {% set browser_scheme = 'light' if tenant.white_mod or tenant.tema == 'zeytin' else 'dark' %}
+    <meta name="theme-color" content="{{ browser_color }}">
+    <meta name="color-scheme" content="{{ browser_scheme }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, height=device-height, interactive-widget=resizes-content">
     <title>{{ tenant.restoran_adi }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -119,12 +123,35 @@
     body[data-gorunum="grid"] .spice-level{display:none !important}
 
     /* GRID MODAL */
-    .grid-modal-overlay{display:none;position:fixed;inset:0;z-index:600;background:rgba(0,0,0,.85);align-items:flex-end;justify-content:center}
-    .grid-modal-overlay.open{display:flex}
-    .grid-modal-box{background:var(--card);border-radius:24px 24px 0 0;width:100%;max-width:520px;max-height:92dvh;overflow-y:auto;animation:slideUp .28s cubic-bezier(.25,.46,.45,.94);position:relative;padding-bottom:env(safe-area-inset-bottom,16px)}
+    .grid-modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--text);
+        align-items: flex-end;
+        justify-content: center;
+    }
+    .grid-modal-overlay[open] { display: flex; }
+    .grid-modal-overlay::backdrop { background: rgba(0, 0, 0, .78); }
+    html:has(.grid-modal-overlay[open]) { overflow: hidden; }
+    .grid-modal-box{background:var(--card);border-radius:24px 24px 0 0;width:100%;max-width:520px;max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;animation:slideUp .28s cubic-bezier(.25,.46,.45,.94);position:relative;padding-bottom:env(safe-area-inset-bottom,0px)}
     @keyframes slideUp{from{transform:translateY(60px);opacity:0}to{transform:translateY(0);opacity:1}}
-    .grid-modal-close{position:absolute;top:14px;right:16px;background:rgba(255,255,255,.1);border:none;border-radius:50%;width:34px;height:34px;color:var(--muted);font-size:.9rem;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:1}
-    .grid-modal-img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:24px 24px 0 0;display:block}
+    .grid-modal-close{position:absolute;top:10px;inset-inline-end:12px;background:#27221e;border:none;border-radius:50%;width:40px;height:40px;color:#fff;font:1.4rem/1 sans-serif;cursor:pointer;display:grid;place-items:center;z-index:1}
+    .grid-modal-img{width:100%;height:min(62vw, 280px);object-fit:contain;border-radius:24px 24px 0 0;background:rgba(127,127,127,.07);display:block}
+    .grid-modal-img.hidden + .grid-modal-body { padding-top: 58px; }
+    .grid-modal-desc:empty, .grid-modal-badges:empty, .grid-modal-legal:empty { display: none; }
+    body:is(.white-mod, .light-mode) .grid-modal-allergen-label { color: #8b3a3a; }
+    @media (prefers-reduced-motion: reduce) {
+        .grid-modal-box { animation: none; }
+    }
     .grid-modal-img.hidden{display:none}
     .grid-modal-body{padding:18px 20px 20px}
     .grid-modal-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
@@ -137,6 +164,20 @@
     .grid-modal-allergens{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
     .grid-modal-allergen-label{font-size:.7rem;font-weight:700;color:rgba(255,140,140,.8);margin-bottom:5px;display:flex;align-items:center;gap:5px}
     .grid-modal-divider{height:1px;background:rgba(255,255,255,.06);margin:12px 0}
+    .grid-modal-builder {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 44px;
+        margin-top: 18px;
+        padding: 8px 14px;
+        border-radius: 10px;
+        background: #e8a030;
+        color: #241609;
+        font-weight: 700;
+        text-decoration: none;
+    }
+    .grid-modal-builder[hidden] { display: none; }
 
     /* ════════════════════════════════════
        ZEYTİN TEMA â€” Akdeniz / Yunan Stili
@@ -731,7 +772,12 @@
     }
 
         * { box-sizing: border-box; }
-        html { scroll-behavior: auto; }
+        html {
+            scroll-behavior: auto;
+            transition-property: none;
+            background-color: {{ browser_color }};
+            color-scheme: {{ browser_scheme }};
+        }
 
         html, body {
             overscroll-behavior-x: none;
@@ -1840,8 +1886,12 @@
         }
 
         .chips {
+            justify-content: flex-start;
             margin-top: 4px;
+            padding-inline: 4px;
         }
+        .chips > :first-child { margin-inline-start: auto; }
+        .chips > :last-child { margin-inline-end: auto; }
 
         .spice-level {
             display: inline-flex;
@@ -2270,16 +2320,19 @@
             max-height: 0;
             opacity: 0;
             overflow: hidden;
+            visibility: hidden;
             /* iOS-style spring eğrisi — yumuşak, doğal, premium */
             transition:
                 max-height .55s cubic-bezier(.16, 1, .3, 1),
                 opacity .35s ease .05s,
-                padding .4s cubic-bezier(.16, 1, .3, 1);
+                padding .4s cubic-bezier(.16, 1, .3, 1),
+                visibility .4s;
             padding: 0 12px;
             will-change: max-height, opacity;
         }
 
         .cat-card.open .cat-content {
+            visibility: visible;
             max-height: 6000px; /* JS toggleCategory tarafından gerçek scrollHeight ile override edilir */
             opacity: 1;
             padding: 12px;
@@ -2312,7 +2365,7 @@
         }
 
         /* URL hash ile hedef ürüne premium odak efekti */
-        .product.hash-focus {
+        body .product.hash-focus {
             border-color: rgba(243,156,18,.7) !important;
             box-shadow: 0 0 0 2px rgba(243,156,18,.45), 0 20px 50px rgba(243,156,18,.28) !important;
             animation: hashFocusPremium 2.6s cubic-bezier(.16, 1, .3, 1) 1;
@@ -2996,7 +3049,7 @@
         .theme-fab {
             position: fixed;
             right: 18px;
-            bottom: 18px;
+            bottom: calc(18px + env(safe-area-inset-bottom, 0px));
             width: 48px;
             height: 48px;
             border-radius: 50%;
@@ -3027,7 +3080,7 @@
         .top-fab {
             position: fixed;
             right: 18px;
-            bottom: 74px;
+            bottom: calc(74px + env(safe-area-inset-bottom, 0px));
             width: 46px;
             height: 46px;
             border-radius: 50%;
@@ -3393,9 +3446,11 @@
 
         /* Mobile Performance Optimizations */
         @media (max-width: 768px) {
-            /* Lightbox hariç animasyonları kısalt */
-            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *) {
+            /* Öne çıkan ürünlerin halka ve parıltı sürelerini koru. */
+            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *):not(:where(#featuredGrid *)) {
                 animation-duration: 0.2s !important;
+            }
+            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *) {
                 transition-duration: 0.2s !important;
             }
             
@@ -3445,9 +3500,11 @@
         }
 
         @media (max-width: 480px) {
-            /* Lightbox hariç küçük ekran optimizasyonu */
-            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *) {
+            /* Öne çıkan ürünlerin animasyon sürelerini koru. */
+            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *):not(:where(#featuredGrid *)) {
                 animation-duration: 0.1s !important;
+            }
+            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *) {
                 transition-duration: 0.1s !important;
             }
 
@@ -4050,7 +4107,7 @@
             position: relative !important;
             transition: transform .2s ease !important;
         }
-        #featuredGrid .feature-card:hover { transform: translateY(-3px) !important; }
+        #featuredGrid .feature-card:hover:not(.feature-card-tapped) { transform: translateY(-3px) !important; }
         #featuredGrid .feature-img {
             width: 70px !important;
             height: 70px !important;
@@ -4153,25 +4210,33 @@
         }
 
         /* Dönen altın halka */
-        #featuredGrid .feature-card::before {
-            content: "";
+        #featuredGrid .feature-orbit {
             position: absolute;
-            top: -4px; left: 0;
-            width: 78px; height: 78px;
+            top: -4px;
+            inset-inline-start: 0;
+            width: 78px;
+            height: 78px;
+            border: 2px solid var(--gold);
+            border-top-color: #fff2bf;
             border-radius: 50%;
-            background: conic-gradient(from 0deg,
-                transparent 0deg, transparent 190deg,
-                var(--gold) 260deg, var(--gold-2, var(--gold)) 315deg,
-                #fff6d6 348deg, transparent 360deg);
-            -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
-                    mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
             animation: featSpin 3.4s linear infinite;
-            will-change: transform;
             pointer-events: none;
             z-index: 0;
         }
-        #featuredGrid .feature-card:nth-child(2n)::before { animation-duration: 4s;   animation-delay: -1.1s; }
-        #featuredGrid .feature-card:nth-child(3n)::before { animation-duration: 3.1s; animation-delay: -2s; }
+        @supports (background: conic-gradient(red, blue)) and
+            ((mask-image: radial-gradient(black, transparent)) or (-webkit-mask-image: radial-gradient(black, transparent))) {
+            #featuredGrid .feature-orbit {
+                border: 0;
+                background: conic-gradient(
+                    rgba(177, 103, 12, .45) 0deg, rgba(177, 103, 12, .45) 190deg,
+                    var(--gold) 260deg, var(--gold-2, var(--gold)) 315deg,
+                    #fff0b5 348deg, rgba(177, 103, 12, .45) 360deg);
+                -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+                mask-image: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+            }
+        }
+        #featuredGrid .feature-card:nth-child(2n) .feature-orbit { animation-duration: 4s; animation-delay: -1.1s; }
+        #featuredGrid .feature-card:nth-child(3n) .feature-orbit { animation-duration: 3.1s; animation-delay: -2s; }
         @keyframes featSpin { to { transform: rotate(360deg); } }
 
         /* Nefes alan parıltı + fotoğraf her zaman halkanın önünde */
@@ -4191,10 +4256,10 @@
         #featuredGrid .feature-card:hover .feature-img img { transform: scale(1.08) !important; }
 
         /* Yıldız rozeti */
-        #featuredGrid .feature-card::after {
-            content: "\2605";
+        #featuredGrid .feature-star {
             position: absolute;
-            top: -3px; right: 2px;
+            top: -3px;
+            inset-inline-end: 2px;
             width: 17px; height: 17px;
             display: flex; align-items: center; justify-content: center;
             border-radius: 50%;
@@ -4206,7 +4271,7 @@
             pointer-events: none;
             animation: featStar 2.2s ease-in-out infinite;
         }
-        #featuredGrid .feature-card:nth-child(2n)::after { animation-delay: -1s; }
+        #featuredGrid .feature-card:nth-child(2n) .feature-star { animation-delay: -1s; }
         @keyframes featStar {
             0%, 100% { transform: scale(1)    rotate(0deg); }
             50%      { transform: scale(1.18) rotate(14deg); }
@@ -4214,8 +4279,8 @@
 
         @media (prefers-reduced-motion: reduce) {
             #featuredGrid .feature-card,
-            #featuredGrid .feature-card::before,
-            #featuredGrid .feature-card::after,
+            #featuredGrid .feature-orbit,
+            #featuredGrid .feature-star,
             #featuredGrid .feature-card .feature-img { animation: none !important; }
         }
 
@@ -4228,24 +4293,10 @@
             }
         }
 
-        /* Açık temalarda fotoğraf ve etiket kontrastı. */
+        /* Açık temalarda başlık ve etiket kontrastı. */
         body:is(.white-mod, .light-mode) #featuredTitle {
             color: #805018 !important;
             text-shadow: none !important;
-        }
-        body:is(.white-mod, .light-mode) #featuredGrid .feature-card::before,
-        body:is(.white-mod, .light-mode) #featuredGrid .feature-card::after {
-            content: none;
-        }
-        body:is(.white-mod, .light-mode) #featuredGrid .feature-img {
-            border: 2px solid #a66a21 !important;
-            box-shadow: 0 2px 5px rgba(73,47,22,.18) !important;
-            animation: none;
-        }
-        body:is(.white-mod, .light-mode) #featuredGrid .feature-img img {
-            opacity: 1 !important;
-            filter: none !important;
-            transform: none !important;
         }
         body:is(.white-mod, .light-mode) #featuredGrid .feat-badge-new {
             background: #e1f2e6;
@@ -4258,37 +4309,14 @@
 
         /* ── Premium tap feedback ── */
         #featuredGrid .feature-card.feature-card-tapped {
-            animation: featureCardTap .35s cubic-bezier(.34, 1.56, .64, 1) !important;
+            animation: featureCardTap .18s cubic-bezier(.34, 1.56, .64, 1) !important;
         }
         #featuredGrid .feature-card.feature-card-tapped .feature-img {
             box-shadow: 0 0 0 4px rgba(243,156,18,.5), 0 10px 28px rgba(243,156,18,.35) !important;
             border-color: var(--gold-2, #ffb84d) !important;
         }
-        body:is(.white-mod, .light-mode) #featuredGrid .feature-card.feature-card-tapped {
-            animation: none !important;
-        }
-        body:is(.white-mod, .light-mode) #featuredGrid .feature-card.feature-card-tapped .feature-img {
-            border-color: #805018 !important;
-            box-shadow: 0 0 0 1px #805018 !important;
-            transition: none;
-            animation: lightFeatureTap .18s ease-out;
-        }
-        @keyframes lightFeatureTap {
-            0%, 100% { transform: scale(1); }
-            45% { transform: scale(.96); }
-        }
-        body:is(.white-mod, .light-mode) .product.hash-focus {
-            border-color: #a66a21 !important;
-            box-shadow: 0 0 0 2px rgba(166,106,33,.35) !important;
-            animation: none;
-        }
-        body:is(.white-mod, .light-mode) .product.hash-focus::after {
-            content: none;
-        }
         @media (prefers-reduced-motion: reduce) {
-            body:is(.white-mod, .light-mode) #featuredGrid .feature-card.feature-card-tapped .feature-img {
-                animation: none;
-            }
+            #featuredGrid .feature-card.feature-card-tapped { animation: none !important; }
         }
         @keyframes featureCardTap {
             0%   { transform: scale(1) translateY(0); }
@@ -4368,32 +4396,40 @@
            ★ WHITE MODE — KATEGORİ KARTLARI DAHA CANLI ★
            ════════════════════════════════════════════════════ */
 
-        /* Açık temalarda kategori görselinde tek geçiş kullan. */
+        body:is(.white-mod, .light-mode) .toolbar {
+            background: #f3ebdf !important;
+            border-color: rgba(88, 54, 32, .15);
+            box-shadow: 0 4px 14px rgba(64, 42, 18, .10);
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+
+        @media (max-width: 760px) {
+            body:is(.white-mod, .light-mode) .toolbar { position: static; }
+        }
+
+        /* Başlığın kontrastı kategori fotoğrafından bağımsız kalır. */
         body:is(.white-mod, .light-mode) .cat-cover {
             filter: none !important;
             -webkit-mask-image: none !important;
             mask-image: none !important;
         }
 
-        body:is(.white-mod, .light-mode) .cat-head::before {
-            background: linear-gradient(90deg,
-                rgba(247,241,231,.98) 0%,
-                rgba(247,241,231,.94) 20%,
-                rgba(247,241,231,.74) 36%,
-                rgba(247,241,231,0) 60%) !important;
-        }
+        body:is(.white-mod, .light-mode) .cat-head::before { content: none; }
 
-        body:is(.white-mod, .light-mode) .cat-meta,
-        body:is(.white-mod, .light-mode) .cat-meta i {
-            color: #805018 !important;
-            font-weight: 600 !important;
+        body:is(.white-mod, .light-mode) .cat-heading {
+            padding: 9px 12px;
+            border-radius: 10px;
+            background: rgba(43, 30, 19, .88);
         }
-
-        /* Kategori adını koyu yap + hafif beyaz halo ile okunaklık artır */
-        body.light-mode .cat-name {
-            color: #1a0f00 !important;
-            font-weight: 700 !important;
-            text-shadow: 0 1px 2px rgba(255,255,255,.55) !important;
+        body:is(.white-mod, .light-mode) .cat-head .cat-name {
+            color: #fffaf2 !important;
+            text-shadow: none !important;
+        }
+        body:is(.white-mod, .light-mode) .cat-head .cat-meta,
+        body:is(.white-mod, .light-mode) .cat-head .cat-meta i {
+            color: #f3dfc4 !important;
+            font-weight: 600;
         }
 
         /* Kategori aç/kapa butonu beyaz zeminde okunaklı */
@@ -4410,8 +4446,8 @@
         }
 
         /* Görseli olmayan kategoriler için placeholder daha sıcak */
-        body.light-mode .cat-cover-placeholder {
-            background: linear-gradient(135deg, rgba(243,156,18,.22), rgba(196,124,18,.4)) !important;
+        body:is(.white-mod, .light-mode) .cat-cover-placeholder {
+            background: linear-gradient(135deg, #e4cfae, #bb946a) !important;
         }
 
         /* Kategori kartı genel görünüm — daha belirgin çerçeve */
@@ -4682,6 +4718,50 @@
         body.tema-zeytin .allergen-chip:hover { background: rgba(181,90,52,.13) !important; border-color: rgba(181,90,52,.32) !important; }
         body.tema-gece .allergen-chip { background: rgba(184,163,255,.06) !important; border-color: rgba(184,163,255,.18) !important; }
         body.tema-gece .allergen-chip:hover { background: rgba(184,163,255,.12) !important; border-color: rgba(184,163,255,.3) !important; }
+        .product.menu-item { cursor: pointer; }
+        .product.menu-item:focus-visible {
+            outline: 2px solid var(--gold);
+            outline-offset: 2px;
+        }
+        body .product.menu-item > img {
+            object-fit: contain !important;
+            background: rgba(127, 127, 127, .08);
+        }
+        .product.menu-item > img[hidden],
+        .product.menu-item > .product-img-placeholder[hidden] { display: none !important; }
+
+        body.compact-mode:not([data-gorunum="grid"]) .product.menu-item {
+            align-items: center !important;
+        }
+        body.compact-mode:not([data-gorunum="grid"]) .product.menu-item > .product-img-placeholder {
+            width: 80px;
+            min-width: 80px;
+            height: 80px;
+            border-radius: 10px;
+        }
+        body.compact-mode:not([data-gorunum="grid"]) .product.menu-item .product-top {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 5px !important;
+            margin-bottom: 0 !important;
+        }
+        body.compact-mode:not([data-gorunum="grid"]) .product.menu-item .product-price-col { max-width: 100%; }
+        body.compact-mode:not([data-gorunum="grid"]) .product.menu-item :is(
+            .product-desc, .product-origin, .product-alcohol-warning, .legal-badges, .badge-list, .allergen-tags
+        ) { display: none !important; }
+        .product-details-arrow { display: none; }
+        body.compact-mode:not([data-gorunum="grid"]) .product-details-arrow {
+            display: block;
+            border-inline-end: 2px solid currentColor;
+            border-top: 2px solid currentColor;
+            flex: 0 0 7px;
+            height: 7px;
+            color: var(--muted);
+            transform: rotate(45deg);
+        }
+        body.compact-mode.lang-rtl:not([data-gorunum="grid"]) .product-details-arrow {
+            transform: rotate(-45deg);
+        }
         </style>
 </head>
 <body class="{% if tenant.tema and tenant.tema != 'amber' %}tema-{{ tenant.tema }}{% endif %}{% if tenant.white_mod %} white-mod{% endif %}"
@@ -4854,6 +4934,8 @@
                data-tr="{{ urun.isim ~ ' ' ~ (urun.aciklama or '') }}"
                data-en="{{ (urun.isim_en or urun.isim) ~ ' ' ~ (urun.aciklama_en or urun.aciklama or '') }}"
                data-product-id="{{ urun.id }}">
+                <span class="feature-orbit" aria-hidden="true"></span>
+                <span class="feature-star" aria-hidden="true">★</span>
                 <div class="feature-img">
                     {% if urun.resim %}
                     <img src="{% if urun.resim.startswith('http') %}{{ urun.resim }}{% else %}/static/uploads/{{ tenant.slug }}/urunler/{{ urun.resim }}{% endif %}" alt="{{ urun.isim }}" loading="lazy">
@@ -4907,21 +4989,22 @@
                              data-name="{{ urun.isim }}"
                              data-tr="{{ urun.isim ~ ' ' ~ (urun.aciklama or '') }}"
                              data-en="{{ (urun.isim_en or urun.isim) ~ ' ' ~ (urun.aciklama_en or urun.aciklama or '') }}"
-                             data-urun-tipi="{{ urun.urun_tipi or 'standart' }}"
-                             data-urun-id="{{ urun.id }}"
-                             onclick="handleProductClick(this, event)"
-                             style="{% if urun.urun_tipi == 'builder' %}cursor: pointer;{% endif %}">
+                             {% if urun.has_builder_options %}data-builder-url="{{ url_for('builder_product', slug=tenant.slug, urun_id=urun.id) }}"{% endif %}
+                             tabindex="0"
+                             aria-labelledby="product-title-{{ urun.id }}"
+                             role="button" aria-haspopup="dialog">
                             {% if urun.resim %}
-                            <img src="{% if urun.resim.startswith('http') %}{{ urun.resim }}{% else %}/static/uploads/{{ tenant.slug }}/urunler/{{ urun.resim }}{% endif %}" alt="{{ urun.isim }}" onclick="handleProductClick(this, event)" style="cursor: pointer;">
-                            {% else %}
-                            <div class="product-img-placeholder"><i class="fas fa-utensils"></i></div>
+                            <img src="{% if urun.resim.startswith('http') %}{{ urun.resim }}{% else %}/static/uploads/{{ tenant.slug }}/urunler/{{ urun.resim }}{% endif %}" alt="" onerror="this.hidden = true; this.nextElementSibling.hidden = false">
                             {% endif %}
+                            <div class="product-img-placeholder" aria-hidden="true"{% if urun.resim %} hidden{% endif %}><i class="fas fa-utensils"></i></div>
                             <div class="product-body">
                                 <div class="product-top">
                                     <div>
-                                        {% for lang, suffix in product_languages %}
-                                        <div class="product-name {{ lang }}{{ ' hidden' if lang != 'tr' }}" data-product-name-id="{{ urun.id }}">{{ urun['isim' ~ suffix] or urun.isim }}</div>
-                                        {% endfor %}
+                                        <div id="product-title-{{ urun.id }}">
+                                            {% for lang, suffix in product_languages %}
+                                            <div class="product-name {{ lang }}{{ ' hidden' if lang != 'tr' }}" data-product-name-id="{{ urun.id }}">{{ urun['isim' ~ suffix] or urun.isim }}</div>
+                                            {% endfor %}
+                                        </div>
                                         {% if urun.meat_origin %}
                                         <div class="product-origin"><span data-menu-label="origin">Köken:</span> {{ urun.meat_origin }}</div>
                                         {% endif %}
@@ -4961,6 +5044,7 @@
                                 </div>
                                 {% endif %}
                             </div>
+                            <span class="product-details-arrow" aria-hidden="true"></span>
                         </div>
                         {% endfor %}
                     </div>
@@ -5073,11 +5157,12 @@
         <img id="lightboxImg" src="" alt="">
     </div>
 
-    <!-- GRID MODAL -->
-    <div class="grid-modal-overlay" id="gridModal" onclick="closeGridModal()">
-        <div class="grid-modal-box" onclick="event.stopPropagation()">
-            <button class="grid-modal-close" onclick="closeGridModal()"><i class="fas fa-times"></i></button>
-            <img class="grid-modal-img" id="gmImg" src="" alt="">
+    <dialog class="grid-modal-overlay" id="gridModal" aria-labelledby="gmName">
+        <div class="grid-modal-box">
+            <form method="dialog">
+                <button class="grid-modal-close" type="submit" aria-label="Kapat" autofocus>×</button>
+            </form>
+            <img class="grid-modal-img hidden" id="gmImg" alt="">
             <div class="grid-modal-body">
                 <div class="grid-modal-top">
                     <div class="grid-modal-name" id="gmName"></div>
@@ -5093,9 +5178,10 @@
                     </div>
                     <div class="grid-modal-allergens" id="gmAllergens"></div>
                 </div>
+                <a class="grid-modal-builder" id="gmBuilder" data-menu-label="customizeProduct" hidden>Ürünü özelleştir</a>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <button class="theme-fab" id="themeFab" type="button" onclick="toggleTheme()" aria-label="Temayi degistir" title="Temayi degistir">
         <i class="fas fa-circle-half-stroke"></i>
@@ -5122,6 +5208,13 @@
             const isLight = currentThemeMode === 'light';
             document.body.classList.toggle('white-mod', isLight && defaultWhiteTheme);
             document.body.classList.toggle('light-mode', isLight && !defaultWhiteTheme);
+            const whiteTheme = isLight && defaultWhiteTheme;
+            const surface = whiteTheme ? '#f7f4ef' : getComputedStyle(document.body).getPropertyValue('--bg').trim();
+            const scheme = isLight || document.body.classList.contains('tema-zeytin') ? 'light' : 'dark';
+            document.querySelector('meta[name="theme-color"]').content = surface;
+            document.querySelector('meta[name="color-scheme"]').content = scheme;
+            document.documentElement.style.backgroundColor = surface;
+            document.documentElement.style.colorScheme = scheme;
             const fab = document.getElementById('themeFab');
             if (fab) {
                 const label = isLight ? 'Koyu temaya geç' : 'Açık temaya geç';
@@ -5135,6 +5228,9 @@
             applyTheme(nextMode);
             localStorage.setItem('menu_theme_mode', nextMode);
         }
+
+        const savedTheme = localStorage.getItem('menu_theme_mode');
+        applyTheme(savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : currentThemeMode);
 
         function startFeaturedAutoScroll() {
             const rail = document.getElementById('featuredGrid');
@@ -5282,10 +5378,7 @@
             // 2 frame bekle: layout reflow tamamlansın
             requestAnimationFrame(() => {
                 requestAnimationFrame(() => {
-                    const toolbar = document.querySelector('.toolbar');
-                    const toolbarH = toolbar ? toolbar.getBoundingClientRect().height + 14 : 80;
-                    const cardTop = card.getBoundingClientRect().top + window.scrollY;
-                    window.scrollTo({ top: cardTop - toolbarH, behavior: 'smooth' });
+                    scrollToMenuTarget(card);
                 });
             });
         }
@@ -5304,6 +5397,7 @@
         const SUPPORTED_LANGS = ['tr', 'en', 'ar', 'de', 'fr', 'ru', 'zh', 'it'];
 
         const UI_TEXT = {
+            customizeProduct: { tr:'Ürünü özelleştir', en:'Customize product', ar:'خصّص المنتج', de:'Produkt anpassen', fr:'Personnaliser le produit', ru:'Настроить блюдо', zh:'自定义产品', it:'Personalizza prodotto' },
             newBadge:       { tr:'Yeni', en:'New', ar:'جديد', de:'Neu', fr:'Nouveau', ru:'Новинка', zh:'新品', it:'Nuovo' },
             popularBadge:   { tr:'Popüler', en:'Popular', ar:'شائع', de:'Beliebt', fr:'Populaire', ru:'Популярное', zh:'人气', it:'Popolare' },
             spicyBadge:     { tr:'Acılı', en:'Spicy', ar:'حار', de:'Scharf', fr:'Épicé', ru:'Острое', zh:'辣', it:'Piccante' },
@@ -5483,9 +5577,11 @@
 
         function scrollToMenuTarget(target) {
             const toolbar = document.querySelector('.toolbar');
-            const offset = toolbar
-                ? toolbar.offsetHeight + (parseFloat(getComputedStyle(toolbar).top) || 0) + 8
-                : 100;
+            const style = toolbar && getComputedStyle(toolbar);
+            const stickyOffset = style?.position === 'sticky'
+                ? toolbar.offsetHeight + (parseFloat(style.top) || 0)
+                : 0;
+            const offset = stickyOffset + 8;
             const top = target.getBoundingClientRect().top + window.scrollY - offset;
             window.scrollTo({ top, behavior: 'smooth' });
         }
@@ -5956,7 +6052,7 @@
 
         // Close lightbox on ESC key
         document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && document.getElementById('productLightbox').classList.contains('active')) {
                 closeProductLightbox();
             }
         });
@@ -5970,76 +6066,73 @@
             document.getElementById('lightbox').classList.remove('show');
         }
 
-        // GRID MODAL
-        const GORUNUM = document.body.dataset.gorunum || 'liste';
-        if (GORUNUM === 'grid') {
-            document.querySelectorAll('.product').forEach(card => {
-                card.addEventListener('click', function(e) {
-                    if (e.defaultPrevented) return;
-                    e.preventDefault();
-                    const img    = this.querySelector('img');
-                    const nameEl = this.querySelector('.product-name:not(.hidden)');
-                    const price  = this.querySelector('.price');
-                    const descEl = this.querySelector('.product-desc:not(.hidden)');
-                    const badges = this.querySelector('.badge-list');
-                    const alrjEl = this.querySelector('.allergen-tags');
-                    const legal  = this.querySelector('.legal-badges');
-                    const origin = this.querySelector('.product-origin:not(.hidden)');
-                    const alcohol = this.querySelector('.product-alcohol-warning:not(.hidden)');
+        const productDetails = document.getElementById('gridModal');
+        const productDetailsBox = productDetails.querySelector('.grid-modal-box');
+        let detailsTrigger = null;
+        productDetails.addEventListener('click', event => {
+            if (event.target === productDetails) productDetails.close();
+        });
+        productDetails.addEventListener('close', () => {
+            if (productDetails.open) return;
+            detailsTrigger?.focus({ preventScroll: true });
+            detailsTrigger = null;
+        });
+        document.getElementById('gmImg').addEventListener('error', event => {
+            event.currentTarget.classList.add('hidden');
+        });
 
-                    const gmImg        = document.getElementById('gmImg');
-                    const gmName       = document.getElementById('gmName');
-                    const gmPrice      = document.getElementById('gmPrice');
-                    const gmDesc       = document.getElementById('gmDesc');
-                    const gmBdg        = document.getElementById('gmBadges');
-                    const gmAlrj       = document.getElementById('gmAllergens');
-                    const gmAlrjWrap   = document.getElementById('gmAllergenWrap');
-                    const gmLegal      = document.getElementById('gmLegal');
+        function openProductDetails(card) {
+            if (productDetails.open) return;
+            const productText = selector => card.querySelector(selector)?.textContent.trim() || '';
+            const name = productText('.product-name:not(.hidden)');
+            const image = card.querySelector('img:not([hidden])');
+            const detailImage = document.getElementById('gmImg');
 
-                    // Görsel
-                    if (img && img.src && !img.src.endsWith('/')) {
-                        gmImg.src = img.src;
-                        gmImg.alt = nameEl?.textContent.trim() || '';
-                        gmImg.classList.remove('hidden');
-                    } else {
-                        gmImg.classList.add('hidden');
-                    }
+            detailImage.classList.toggle('hidden', !image);
+            if (image) detailImage.src = image.currentSrc || image.src;
+            else detailImage.removeAttribute('src');
+            detailImage.alt = image ? name : '';
+            document.getElementById('gmName').textContent = name;
+            document.getElementById('gmPrice').textContent = productText('.price');
+            document.getElementById('gmDesc').textContent = productText('.product-desc:not(.hidden)');
+            document.getElementById('gmBadges').innerHTML = card.querySelector('.badge-list')?.innerHTML.trim() || '';
 
-                    // İsim, fiyat, açıklama
-                    gmName.textContent  = nameEl ? nameEl.textContent.trim() : '';
-                    gmPrice.textContent = price  ? price.textContent.trim()  : '';
-                    gmDesc.textContent  = descEl ? descEl.textContent.trim() : '';
+            const legal = document.getElementById('gmLegal');
+            legal.innerHTML = card.querySelector('.legal-badges')?.innerHTML.trim() || '';
+            for (const selector of ['.product-origin', '.product-alcohol-warning']) {
+                const value = productText(selector);
+                if (!value) continue;
+                const note = document.createElement('span');
+                note.className = 'grid-modal-legal-note';
+                note.textContent = value;
+                legal.appendChild(note);
+            }
 
-                    // Rozetler
-                    gmBdg.innerHTML = badges ? badges.innerHTML : '';
-
-                    gmLegal.innerHTML = legal ? legal.innerHTML : '';
-                    for (const field of [origin, alcohol]) {
-                        if (!field || !field.textContent.trim()) continue;
-                        const note = document.createElement('span');
-                        note.className = 'grid-modal-legal-note';
-                        note.textContent = field.textContent.trim();
-                        gmLegal.appendChild(note);
-                    }
-
-                    // Alerjenler
-                    if (alrjEl && alrjEl.children.length > 0) {
-                        gmAlrj.innerHTML = alrjEl.innerHTML;
-                        gmAlrjWrap.style.display = '';
-                    } else {
-                        gmAlrj.innerHTML = '';
-                        gmAlrjWrap.style.display = 'none';
-                    }
-
-                    document.getElementById('gridModal').classList.add('open');
-                    document.body.style.overflow = 'hidden';
-                });
-            });
+            const allergens = card.querySelector('.allergen-tags');
+            document.getElementById('gmAllergens').innerHTML = allergens?.innerHTML.trim() || '';
+            document.getElementById('gmAllergenWrap').style.display = allergens ? '' : 'none';
+            const builderLink = document.getElementById('gmBuilder');
+            const builderUrl = card.dataset.builderUrl;
+            builderLink.hidden = !builderUrl;
+            if (builderUrl) builderLink.href = builderUrl;
+            else builderLink.removeAttribute('href');
+            detailsTrigger = card;
+            productDetails.showModal();
+            productDetailsBox.scrollTop = 0;
         }
-        function closeGridModal() {
-            document.getElementById('gridModal').classList.remove('open');
-            document.body.style.overflow = '';
-        }
+
+        document.getElementById('menuCategoriesWrap').addEventListener('click', event => {
+            const product = event.target.closest('.product.menu-item');
+            if (!product || event.defaultPrevented) return;
+            openProductDetails(product);
+        });
+        document.getElementById('menuCategoriesWrap').addEventListener('keydown', event => {
+            const product = event.target.closest('.product.menu-item');
+            if (!product || event.repeat) return;
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            product.click();
+        });
 
         document.getElementById('menuSearch').addEventListener('input', applyFilters);
 
@@ -6061,10 +6154,6 @@
             const langWelcome = document.getElementById('langWelcome');
             const shown       = sessionStorage.getItem('menu_splash_seen');
             const savedLang   = localStorage.getItem('menu_lang_pref');
-            const savedTheme  = localStorage.getItem('menu_theme_mode');
-
-            if (savedTheme === 'light' || savedTheme === 'dark') applyTheme(savedTheme);
-            else applyTheme(currentThemeMode);
             const savedView = localStorage.getItem('menu_view_mode');
             applyCompactMode(savedView === null ? true : savedView === 'compact');
             updateWorkingStatus();
@@ -6158,23 +6247,6 @@
 
         window.addEventListener('scroll', toggleTopFab, { passive: true });
 
-        function handleProductClick(element, event) {
-            const productCard = element.closest('.product');
-            const urunTipi = productCard.dataset.urunTipi;
-            const urunId = productCard.dataset.urunId;
-            
-            if (urunTipi === 'builder') {
-                event.preventDefault();
-                event.stopPropagation();
-                window.location.href = '/r/{{ tenant.slug }}/builder/' + urunId;
-            } else if (GORUNUM !== 'grid') {
-                const img = productCard.querySelector('img');
-                if (!img) return;   // resmi olmayan ürün: büyütülecek görsel yok
-                const name = productCard.querySelector('.product-name:not(.hidden)')?.textContent.trim() || '';
-                openProductLightbox(img.src, name, event);
-            }
-        }
-
         // Dil dropdown dışı tıklamada kapat
         document.addEventListener('click', function(e) {
             const wrap = document.getElementById('langWrap');
@@ -6218,7 +6290,6 @@
             if (e.key === 'Escape') {
                 forceCloseProductModal();
                 closeLightbox();
-                if (document.getElementById('gridModal').classList.contains('open')) closeGridModal();
                 document.getElementById('langDropdown')?.classList.remove('open');
                 document.getElementById('langTrigger')?.classList.remove('open');
                 document.getElementById('langTrigger')?.setAttribute('aria-expanded', 'false');
