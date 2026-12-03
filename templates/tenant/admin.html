@@ -1934,18 +1934,29 @@
                             <i class="fas fa-download"></i> Şablonu İndir
                         </a>
                         <div style="font-size:.85rem;color:var(--muted);flex:1;min-width:200px">
-                            Şablonu indir → ürünleri doldur → yükle. Kategoriler otomatik oluşturulur.
+                            Şablonda örnek ve aktif kategoriler hazır. Ürünlerinizi Urunler sekmesine yapıştırın.
                         </div>
                     </div>
-                    <form id="excelForm" enctype="multipart/form-data" onsubmit="excelYukle(event)">
+                    <form id="excelForm" action="/r/{{ tenant.slug }}/admin/excel_yukle" method="post" enctype="multipart/form-data" onsubmit="excelYukle(event)">
                         <div class="img-preview-wrap">
-                            <input type="file" name="excel_file" id="excelFile" accept=".xlsx,.xls" required>
+                            <input type="file" name="excel_file" id="excelFile" accept=".xlsx" required>
                         </div>
-                        <button class="save-btn" type="submit" onclick="return handleSubmitButton(this)" id="excelBtn">
+                        <label for="excelDefaultCategory">Excel'de kategorisi boş ürünler için</label>
+                        <select id="excelDefaultCategory" name="varsayilan_kategori_id">
+                            <option value="">Kategori Excel'de belirtilsin</option>
+                            {% for kategori in kategoriler if kategori.durum %}
+                            <option value="{{ kategori.id }}">{{ kategori.isim }}</option>
+                            {% endfor %}
+                        </select>
+                        <label style="display:flex;align-items:center;gap:8px;margin:12px 0">
+                            <input type="checkbox" name="yeni_kategori_olustur" value="1">
+                            Excel'de yazılı yeni kategorileri oluştur
+                        </label>
+                        <button class="save-btn" type="submit" id="excelBtn">
                             <i class="fas fa-upload"></i> Excel'den Aktar
                         </button>
                     </form>
-                    <div id="excelSonuc" style="display:none;margin-top:14px;padding:14px 16px;border-radius:14px;font-size:.9rem;font-weight:600;"></div>
+                    <div id="excelSonuc" role="status" style="display:none;margin-top:14px;padding:14px 16px;border-radius:14px;font-size:.9rem;font-weight:600;"></div>
                 </div>
             </div>
 
@@ -2868,10 +2879,7 @@
         sonuc.style.display = 'none';
 
         try {
-            const res = await fetch('/r/{{ tenant.slug }}/admin/excel_yukle', {
-                method: 'POST',
-                body: fd
-            });
+            const res = await fetch(form.action, { method: 'POST', body: fd });
             const data = await res.json();
 
             sonuc.style.display = 'block';
@@ -2885,17 +2893,21 @@
                 sonuc.style.color = '#e74c3c';
             }
 
-            let html = '<div>' + data.mesaj + '</div>';
-            if (data.hatalar && data.hatalar.length > 0) {
-                html += '<ul style="margin:8px 0 0;padding-left:18px;opacity:.85">';
-                data.hatalar.forEach(h => { html += '<li>' + h + '</li>'; });
-                html += '</ul>';
+            sonuc.textContent = data.mesaj;
+            if (data.hatalar?.length) {
+                const list = document.createElement('ul');
+                list.style.cssText = 'margin:8px 0 0;padding-inline-start:18px';
+                for (const error of data.hatalar) {
+                    const item = document.createElement('li');
+                    item.textContent = error;
+                    list.append(item);
+                }
+                sonuc.append(list);
             }
-            sonuc.innerHTML = html;
 
             if (data.ok) {
                 form.reset();
-                setTimeout(() => location.reload(), 1800);
+                if (!data.hatalar?.length) setTimeout(() => location.reload(), 1800);
             }
         } catch(err) {
             sonuc.style.display = 'block';
