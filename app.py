@@ -1,4 +1,5 @@
 import os, re, uuid, json, qrcode, socket, openpyxl, zipfile, hashlib, requests as http_req
+from unicodedata import normalize
 import boto3
 from datetime import datetime, timedelta
 from io import BytesIO
@@ -2438,17 +2439,74 @@ def t_builder_secenek_sil(slug, tenant, me, sid):
 
 
 # ── Excel Aktarım ──
+EXCEL_URUN_SUTUNLARI = (
+    'Kategori Adı', 'Ürün Adı (TR)', 'Ürün Adı (EN)', 'Fiyat',
+    'Açıklama (TR)', 'Açıklama (EN)', 'Öne Çıkan(1/0)', 'Yeni(1/0)',
+    'Popüler(1/0)', 'Acılı(1/0)', 'Acı Seviyesi (0–5)',
+)
+
+
+def excel_kategori_anahtari(ad):
+    # Türkçe ve ASCII büyük harfli muhasebe çıktılarındaki İ/I farkını eşleştir.
+    ad = normalize('NFC', ad).casefold().replace('ı', 'i').replace('\u0307', '')
+    return ' '.join(ad.split())
+
+
 @app.route('/r/<slug>/admin/excel_sablon')
 @login_required
 def t_excel_sablon(slug, tenant, me):
-    wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Urunler'
-    ws.append(['Kategori Adı','Ürün Adı (TR)','Ürün Adı (EN)',
-               'Fiyat','Açıklama (TR)','Açıklama (EN)',
-               'Öne Çıkan(1/0)','Yeni(1/0)','Popüler(1/0)','Acılı(1/0)'])
-    ws.append(['Pizzalar','Margarita','Margherita','120','Klasik pizza','Classic pizza','0','1','0','0'])
-    for col in ws.columns:
-        ws.column_dimensions[col[0].column_letter].width = 22
-    buf = BytesIO(); wb.save(buf); buf.seek(0)
+    kategoriler = Kategori.query.filter_by(tenant_id=tenant.id, durum=True).order_by(Kategori.sira, Kategori.isim).all()
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Urunler'
+    ws.append(EXCEL_URUN_SUTUNLARI)
+    ws.freeze_panes = 'C2'
+    ws.auto_filter.ref = 'A1:K1'
+
+    rehber = wb.create_sheet('Ornek ve Rehber')
+    rehber.append(EXCEL_URUN_SUTUNLARI)
+    ornek_kategori = kategoriler[0].isim if kategoriler else 'Pideler'
+    rehber.append([ornek_kategori, 'Kaşarlı Pide', 'Cheese Pide', 180.50,
+                   'Fırında pişirilmiş kaşarlı pide', 'Oven-baked cheese pide', 0, 1, 0, 0, 0])
+    rehber['A2'].data_type = 's'
+    rehber['D2'].number_format = '#,##0.00'
+    rehber.append([])
+    rehber.append(['Aktarım adımları'])
+    for metin in (
+        '1. Muhasebe listenizden kategori, ürün adı ve satış fiyatını Urunler sekmesine kopyalayın.',
+        '2. Kategori için A sütunundaki listeden seçim yapın. Her ürün ayrı satır olmalıdır.',
+        '3. Kategorisi boş satırlar için yükleme ekranında varsayılan kategori seçebilirsiniz.',
+        '4. Yeni kategori oluşturmak için adını yazın ve panelde ilgili seçeneği işaretleyin.',
+        '5. G–J sütunlarına 1 veya 0 yazın. İngilizce ad, açıklamalar ve rozetler isteğe bağlıdır.',
+        '6. Bu örnek sekme aktarılmaz. Aynı ürün listesi yeniden yüklenirse yeni ürün kayıtları açılır.',
+        '7. Muhasebe stok kodu ve barkod bu şablonda kullanılmaz.',
+    ):
+        rehber.append([metin])
+
+    liste = wb.create_sheet('Kategoriler')
+    liste.append(['Aktif Menü Kategorileri'])
+    liste.column_dimensions['A'].width = 36
+    for kategori in kategoriler:
+        liste.append([kategori.isim])
+        liste.cell(liste.max_row, 1).data_type = 's'
+    if kategoriler:
+        from openpyxl.workbook.defined_name import DefinedName
+        from openpyxl.worksheet.datavalidation import DataValidation
+
+        wb.defined_names.add(DefinedName('MenuKategorileri', attr_text=f"'Kategoriler'!$A$2:$A${liste.max_row}"))
+        kural = DataValidation(type='list', formula1='MenuKategorileri', allow_blank=True)
+        ws.add_data_validation(kural)
+        kural.add('A2:A1048576')
+
+    for sheet in (ws, rehber):
+        for index, width in enumerate((30, 30, 30, 14, 38, 38, 18, 14, 14, 14, 18), 1):
+            header = sheet.cell(1, index)
+            header.font = openpyxl.styles.Font(bold=True, color='FFFFFF')
+            header.fill = openpyxl.styles.PatternFill('solid', fgColor='264653')
+            sheet.column_dimensions[header.column_letter].width = width
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
     return send_file(buf, download_name='urun_sablon.xlsx', as_attachment=True,
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
@@ -2456,60 +2514,103 @@ def t_excel_sablon(slug, tenant, me):
 @app.route('/r/<slug>/admin/excel_yukle', methods=['POST'])
 @login_required
 def t_excel_yukle(slug, tenant, me):
-    from flask import jsonify
     f = request.files.get('excel_file')
     if not f or not f.filename.lower().endswith('.xlsx'):
-        return jsonify({'ok': False, 'mesaj': 'Geçerli bir .xlsx dosyası seç (.xls desteklenmez).', 'hatalar': []})
+        return jsonify(ok=False, mesaj='Geçerli bir .xlsx dosyası seçin.', hatalar=[])
+
+    kategoriler = Kategori.query.filter_by(tenant_id=tenant.id).all()
+    kategori_adlari = {}
+    kategori_anahtarlari = {}
+    for kategori in kategoriler:
+        kategori_adlari.setdefault(kategori.isim, []).append(kategori)
+        kategori_anahtarlari.setdefault(excel_kategori_anahtari(kategori.isim), []).append(kategori)
+
+    varsayilan = None
+    varsayilan_id = clean(request.form.get('varsayilan_kategori_id'))
+    if varsayilan_id:
+        secilen_id = parse_int(varsayilan_id, None)
+        varsayilan = next((k for k in kategoriler if k.id == secilen_id and k.durum), None)
+        if varsayilan is None:
+            return jsonify(ok=False, mesaj='Varsayılan kategori aktif bir menü kategorisi olmalıdır.', hatalar=[])
+    yeni_kategori_olustur = _as_bool(request.form.get('yeni_kategori_olustur'))
+
     try:
-        wb = openpyxl.load_workbook(f, data_only=True); ws = wb.active
+        wb = openpyxl.load_workbook(f, data_only=True, read_only=True)
     except Exception:
-        return jsonify({'ok': False, 'mesaj': 'Dosya okunamadı.', 'hatalar': []})
+        return jsonify(ok=False, mesaj='Dosya okunamadı.', hatalar=[])
 
     eklenen, hatalar = 0, []
-    for rn, row in enumerate(ws.iter_rows(min_row=2, values_only=True), 2):
-        if not any(row): continue
-        try:
+    try:
+        ws = wb['Urunler'] if 'Urunler' in wb.sheetnames else wb.active
+        for rn, row in enumerate(ws.iter_rows(min_row=2, max_col=len(EXCEL_URUN_SUTUNLARI), values_only=True), 2):
+            if all(value is None or value == '' for value in row):
+                continue
             kat_isim = str(row[0] or '').strip()
-            isim     = str(row[1] or '').strip()
-            if not kat_isim or not isim:
-                hatalar.append(f'Satır {rn}: Kategori/ürün adı boş.'); continue
+            isim = str(row[1] or '').strip()
             fiyat = parse_price(row[3])
-            if fiyat is None:
-                hatalar.append(f'Satır {rn}: Geçersiz fiyat.'); continue
-            kat = Kategori.query.filter_by(tenant_id=tenant.id, isim=kat_isim).first()
-            if not kat:
-                kat = Kategori(tenant_id=tenant.id, isim=kat_isim, isim_en='', resim='', durum=True)
-                db.session.add(kat); db.session.flush()
+            if not isim or len(isim) > 120:
+                hatalar.append(f'Satır {rn}: Ürün adı boş veya 120 karakterden uzun.')
+                continue
+            if not kat_isim and varsayilan is None:
+                hatalar.append(f'Satır {rn}: Bir kategori adı yazın veya panelden varsayılan kategori seçin.')
+                continue
+            if fiyat is None or fiyat < 0:
+                hatalar.append(f'Satır {rn}: Satış fiyatı geçersiz.')
+                continue
+
+            kategori = varsayilan
+            if kat_isim:
+                anahtar = excel_kategori_anahtari(kat_isim)
+                eslesenler = kategori_adlari.get(kat_isim) or kategori_anahtarlari.get(anahtar, [])
+                if len(eslesenler) > 1:
+                    hatalar.append(f'Satır {rn}: “{kat_isim}” birden fazla kategoriyle eşleşiyor. Tam kategori adını kullanın.')
+                    continue
+                if eslesenler:
+                    kategori = eslesenler[0]
+                    if not kategori.durum:
+                        hatalar.append(f'Satır {rn}: “{kategori.isim}” kategorisi pasif.')
+                        continue
+                elif not yeni_kategori_olustur or len(kat_isim) > 80:
+                    hatalar.append(f'Satır {rn}: “{kat_isim}” bulunamadı. Aktif bir kategori seçin veya yeni kategori oluşturmaya izin verin (en fazla 80 karakter).')
+                    continue
+                else:
+                    kategori = Kategori(tenant_id=tenant.id, isim=kat_isim, durum=True)
+                    db.session.add(kategori)
+                    kategori_adlari[kat_isim] = [kategori]
+                    kategori_anahtarlari[anahtar] = [kategori]
+
             db.session.add(Urun(
-                tenant_id=tenant.id, kategori_id=kat.id,
-                isim=isim, isim_en=str(row[2] or isim).strip(),
+                tenant_id=tenant.id, kategori=kategori,
+                isim=isim, isim_en=str(row[2] or isim).strip()[:120],
                 fiyat=fiyat,
                 aciklama=str(row[4] or '').strip(),
                 aciklama_en=str(row[5] or '').strip(),
                 resim='', durum=True,
-                one_cikan=str(row[6] or '0').strip()=='1',
-                badge_yeni=str(row[7] or '0').strip()=='1',
-                badge_populer=str(row[8] or '0').strip()=='1',
-                badge_acili=str(row[9] or '0').strip()=='1',
-                aci_seviyesi=int(row[10]) if len(row) > 10 and str(row[10]).strip().isdigit() else 2,
+                one_cikan=str(row[6] or '0').strip() == '1',
+                badge_yeni=str(row[7] or '0').strip() == '1',
+                badge_populer=str(row[8] or '0').strip() == '1',
+                badge_acili=str(row[9] or '0').strip() == '1',
+                aci_seviyesi=parse_int(row[10], 2, 0, 5),
             ))
             eklenen += 1
-        except Exception as e:
-            hatalar.append(f'Satır {rn}: {e}')
-    try:
+
         if eklenen:
             stamp_price_update(tenant)
-        db.session.commit()
-    except Exception as e:
+            db.session.commit()
+    except Exception:
         db.session.rollback()
-        return jsonify({'ok': False, 'mesaj': f'Kayıt başarısız, hiçbir ürün eklenmedi: {e}', 'hatalar': hatalar[:10]})
+        app.logger.exception('Excel ürün aktarımı başarısız')
+        return jsonify(ok=False, mesaj='Kayıt başarısız. Hiçbir ürün eklenmedi.', hatalar=hatalar[:10])
+    finally:
+        wb.close()
 
-    if eklenen and not hatalar:
-        return jsonify({'ok': True, 'mesaj': f'{eklenen} ürün başarıyla aktarıldı!', 'hatalar': []})
-    elif eklenen and hatalar:
-        return jsonify({'ok': True, 'mesaj': f'{eklenen} ürün aktarıldı, bazı satırlarda hata var.', 'hatalar': hatalar[:10]})
+    if not eklenen:
+        mesaj = 'Hiç ürün aktarılamadı.'
+    elif hatalar:
+        mesaj = f'{eklenen} ürün aktarıldı. {len(hatalar)} satır atlandı.'
     else:
-        return jsonify({'ok': False, 'mesaj': 'Hiç ürün aktarılamadı.', 'hatalar': hatalar[:10]})
+        mesaj = f'{eklenen} ürün başarıyla aktarıldı!'
+    return jsonify(ok=bool(eklenen), mesaj=mesaj, hatalar=hatalar[:10])
 
 
 # ── Kullanıcılar ──
