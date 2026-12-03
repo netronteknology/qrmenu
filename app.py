@@ -547,21 +547,18 @@ def save_img(file, slug, sub, process=True):
     if not allowed(file.filename):
         flash('Desteklenmeyen dosya türü. PNG, JPG, JPEG, JFIF, WEBP veya GIF yükleyin.', 'error')
         return None
-    ext  = secure_filename(file.filename).rsplit('.', 1)[1].lower()
+    ext = file.filename.rsplit('.', 1)[1].lower()
     name = f'{uuid.uuid4().hex}.{ext}'
     content_type = {'png': 'image/png', 'webp': 'image/webp', 'gif': 'image/gif'}.get(ext, 'image/jpeg')
 
     if process:
         processed = process_image(file)
-        if processed:
-            file = processed
-            name = f'{uuid.uuid4().hex}.jpg'   # işlenmiş görseller JPEG
-            content_type = 'image/jpeg'
-        elif hasattr(file, 'seek'):
-            try:
-                file.seek(0)
-            except Exception:
-                pass
+        if processed is None:
+            flash('Görsel okunamadı. Lütfen geçerli bir görsel yükleyin.', 'error')
+            return None
+        file = processed
+        name = f'{uuid.uuid4().hex}.jpg'
+        content_type = 'image/jpeg'
 
     try:
         value = store_file(file, slug, sub, name, content_type)
