@@ -49,7 +49,7 @@
     body.white-mod .wifi-btn i{color:#fff !important}
     body.white-mod .splash-sub,body.white-mod .hero-sub,body.white-mod .product-desc,body.white-mod .cat-meta{color:#7a6a55 !important}
     body.white-mod .product-name,body.white-mod .cat-name{color:#1a1208 !important;font-weight:800 !important}
-    body.white-mod .cat-card,body.white-mod .feature-card{background:#fff !important;border-color:rgba(200,134,10,.15) !important;box-shadow:0 2px 12px rgba(0,0,0,.06) !important}
+    body.white-mod .cat-card{background:#fff !important;border-color:rgba(200,134,10,.15) !important;box-shadow:0 2px 12px rgba(0,0,0,.06) !important}
     body.white-mod .product{background:#fff !important;border-color:rgba(200,134,10,.2) !important;box-shadow:0 2px 10px rgba(0,0,0,.05) !important}
     body.white-mod .product:hover{border-color:rgba(200,134,10,.5) !important;box-shadow:0 4px 18px rgba(200,134,10,.12) !important}
     body.white-mod .search{background:#fff !important;color:#1a1208 !important;border-color:rgba(0,0,0,.12) !important;box-shadow:0 2px 8px rgba(0,0,0,.06) !important}
@@ -86,9 +86,7 @@
     body.white-mod .legal-badge.portion{color:rgba(26,18,8,.65) !important;background:rgba(200,134,10,.06) !important;border-color:rgba(200,134,10,.14) !important}
     body.white-mod .cat-toggle{background:rgba(255,255,255,.75) !important;color:#c8860a !important;border-color:rgba(200,134,10,.25) !important}
     body.white-mod .cat-card.open .cat-toggle{background:rgba(200,134,10,.15) !important;color:#c8860a !important;border-color:rgba(200,134,10,.4) !important}
-    body.white-mod .cat-cover{filter:brightness(0.92) saturate(1.05) contrast(0.95) !important}
     body.white-mod .cat-card.open{border-color:rgba(200,134,10,.4) !important;box-shadow:0 28px 70px rgba(200,134,10,.18) !important}
-    body.white-mod .cat-head::before{background:linear-gradient(90deg,rgba(255,250,243,.95) 0%,rgba(255,248,238,.65) 38%,rgba(255,248,238,.18) 72%,rgba(255,248,238,0) 100%) !important}
     body.white-mod .modal-card{background:#fff !important;border-color:rgba(200,134,10,.2) !important}
     body.white-mod .modal-close{background:rgba(255,255,255,.85) !important;color:#1a1208 !important}
     body.white-mod .modal-name{color:#1a1208 !important}
@@ -101,15 +99,14 @@
     body.white-mod .grid-modal-divider{background:rgba(0,0,0,.06) !important}
 
     /* GRID GORUNUM */
-    body[data-gorunum="grid"] .product-grid{display:grid !important;grid-template-columns:1fr 1fr !important;gap:8px !important;padding:8px !important}
+    body[data-gorunum="grid"] .product-grid{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:8px !important;padding:8px !important}
     body[data-gorunum="grid"] .product{flex-direction:column !important;border-radius:14px !important;padding:0 !important;overflow:hidden !important;cursor:pointer !important;gap:0 !important;align-items:stretch !important;margin-bottom:0 !important}
-    body[data-gorunum="grid"] .product > img{width:100% !important;height:auto !important;aspect-ratio:1/1 !important;object-fit:cover !important;border-radius:0 !important;box-shadow:none !important;display:block !important}
-    body[data-gorunum="grid"] .product-img-placeholder{width:100% !important;height:90px !important;aspect-ratio:unset !important;border-radius:0 !important;min-height:unset !important;background:rgba(255,255,255,.04) !important}
+    body[data-gorunum="grid"] .product > img{width:100% !important;min-width:0 !important;max-width:none !important;height:auto !important;aspect-ratio:1/1 !important;object-fit:cover !important;border-radius:0 !important;box-shadow:none !important;display:block !important}
+    body[data-gorunum="grid"] .product-img-placeholder{width:100% !important;height:auto !important;aspect-ratio:1/1 !important;border-radius:0 !important;min-height:unset !important;background:rgba(255,255,255,.04) !important}
     body[data-gorunum="grid"] .product-body{padding:7px 8px 8px !important;width:100% !important}
     body[data-gorunum="grid"] .product-top{flex-direction:column !important;align-items:flex-start !important;gap:2px !important}
     body[data-gorunum="grid"] .product-price-col{width:100% !important}
-    body[data-gorunum="grid"] .product-name{font-size:.75rem !important;font-weight:700 !important;line-height:1.25 !important;display:-webkit-box !important;-webkit-line-clamp:2 !important;-webkit-box-orient:vertical !important;overflow:hidden !important;width:100% !important}
-    body[data-gorunum="grid"] .product-name.en{display:none !important}
+    body[data-gorunum="grid"] .product-name:not(.hidden){font-size:.75rem !important;font-weight:700 !important;line-height:1.25 !important;display:-webkit-box !important;-webkit-line-clamp:2 !important;-webkit-box-orient:vertical !important;overflow:hidden !important;width:100% !important}
     body[data-gorunum="grid"] .price{font-size:.82rem !important;margin-top:2px !important;white-space:nowrap !important;display:block !important;color:var(--gold) !important}
     body[data-gorunum="grid"] .product-desc,
     body[data-gorunum="grid"] .badge-list,
@@ -131,9 +128,10 @@
     .grid-modal-img.hidden{display:none}
     .grid-modal-body{padding:18px 20px 20px}
     .grid-modal-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
-    .grid-modal-name{font-size:1.05rem;font-weight:800;color:var(--text);line-height:1.3;flex:1;text-transform:uppercase;letter-spacing:.3px}
+    .grid-modal-name{min-width:0;overflow-wrap:anywhere;font-size:1.05rem;font-weight:800;color:var(--text);line-height:1.3;flex:1;text-transform:uppercase;letter-spacing:.3px}
+    .grid-modal-legal-note{font-size:.72rem;overflow-wrap:anywhere;color:var(--muted)}
     .grid-modal-price{font-size:1.05rem;font-weight:800;color:var(--gold);white-space:nowrap;flex-shrink:0}
-    .grid-modal-desc{font-size:.83rem;color:var(--muted);line-height:1.65;margin-bottom:14px}
+    .grid-modal-desc{overflow-wrap:anywhere;white-space:pre-line;font-size:.83rem;color:var(--muted);line-height:1.65;margin-bottom:14px}
     .grid-modal-badges{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
     .grid-modal-legal{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
     .grid-modal-allergens{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
@@ -760,7 +758,6 @@
 
         body.light-mode .toolbar,
         body.light-mode .cat-card,
-        body.light-mode .feature-card,
         body.light-mode .product,
         body.light-mode .modal-card {
             background: rgba(255,255,255,0.88);
@@ -787,14 +784,6 @@
         body.light-mode .muted,
         body.light-mode .empty-state {
             color: var(--muted);
-        }
-
-        body.light-mode .cat-head::before {
-            background: linear-gradient(90deg, rgba(255,250,243,.72) 0%, rgba(255,248,238,.16) 52%, rgba(255,248,238,.48) 100%);
-        }
-
-        body.light-mode .cat-cover {
-            filter: brightness(0.9) saturate(1.06);
         }
 
         body.light-mode .section-title,
@@ -2398,6 +2387,16 @@
         .product:hover img { transform: scale(1.03); }
 
         .product-body { flex: 1; min-width: 0; }
+        .product-top > :first-child, .cat-heading { min-width: 0; }
+        .product-name, .product-desc, .product-origin, .cat-name, .legal-badge.portion {
+            overflow-wrap: anywhere;
+        }
+        .product-price-col .legal-badge.portion { white-space: normal; }
+        body:not([data-gorunum="grid"]) .product-price-col { max-width: 50%; }
+        body:not([data-gorunum="grid"]) .product-desc:not(.hidden) {
+            display: block !important;
+            white-space: pre-line;
+        }
 
         .product-top {
             display: flex;
@@ -4220,6 +4219,43 @@
             #featuredGrid .feature-card .feature-img { animation: none !important; }
         }
 
+        @media (max-width: 420px) {
+            body:not([data-gorunum="grid"]) .product-top { flex-wrap: wrap; }
+            body:not([data-gorunum="grid"]) .product-top > :first-child { width: 100%; }
+            body:not([data-gorunum="grid"]) .product-price-col {
+                max-width: 100%;
+                align-items: flex-start;
+            }
+        }
+
+        /* Açık temalarda fotoğraf ve etiket kontrastı. */
+        body:is(.white-mod, .light-mode) #featuredTitle {
+            color: #805018 !important;
+            text-shadow: none !important;
+        }
+        body:is(.white-mod, .light-mode) #featuredGrid .feature-card::before,
+        body:is(.white-mod, .light-mode) #featuredGrid .feature-card::after {
+            content: none;
+        }
+        body:is(.white-mod, .light-mode) #featuredGrid .feature-img {
+            border: 2px solid #a66a21 !important;
+            box-shadow: 0 2px 5px rgba(73,47,22,.18) !important;
+            animation: none;
+        }
+        body:is(.white-mod, .light-mode) #featuredGrid .feature-img img {
+            opacity: 1 !important;
+            filter: none !important;
+            transform: none !important;
+        }
+        body:is(.white-mod, .light-mode) #featuredGrid .feat-badge-new {
+            background: #e1f2e6;
+            color: #195334;
+        }
+        body:is(.white-mod, .light-mode) #featuredGrid .feat-badge-popular {
+            background: #f6e5cc;
+            color: #704409;
+        }
+
         /* ── Premium tap feedback ── */
         #featuredGrid .feature-card.feature-card-tapped {
             animation: featureCardTap .35s cubic-bezier(.34, 1.56, .64, 1) !important;
@@ -4227,6 +4263,32 @@
         #featuredGrid .feature-card.feature-card-tapped .feature-img {
             box-shadow: 0 0 0 4px rgba(243,156,18,.5), 0 10px 28px rgba(243,156,18,.35) !important;
             border-color: var(--gold-2, #ffb84d) !important;
+        }
+        body:is(.white-mod, .light-mode) #featuredGrid .feature-card.feature-card-tapped {
+            animation: none !important;
+        }
+        body:is(.white-mod, .light-mode) #featuredGrid .feature-card.feature-card-tapped .feature-img {
+            border-color: #805018 !important;
+            box-shadow: 0 0 0 1px #805018 !important;
+            transition: none;
+            animation: lightFeatureTap .18s ease-out;
+        }
+        @keyframes lightFeatureTap {
+            0%, 100% { transform: scale(1); }
+            45% { transform: scale(.96); }
+        }
+        body:is(.white-mod, .light-mode) .product.hash-focus {
+            border-color: #a66a21 !important;
+            box-shadow: 0 0 0 2px rgba(166,106,33,.35) !important;
+            animation: none;
+        }
+        body:is(.white-mod, .light-mode) .product.hash-focus::after {
+            content: none;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            body:is(.white-mod, .light-mode) #featuredGrid .feature-card.feature-card-tapped .feature-img {
+                animation: none;
+            }
         }
         @keyframes featureCardTap {
             0%   { transform: scale(1) translateY(0); }
@@ -4306,19 +4368,25 @@
            ★ WHITE MODE — KATEGORİ KARTLARI DAHA CANLI ★
            ════════════════════════════════════════════════════ */
 
-        /* Kategori görsellerini daha pastel, yumuşak göster */
-        body.light-mode .cat-cover {
-            filter: brightness(0.92) saturate(1.05) contrast(0.95) !important;
+        /* Açık temalarda kategori görselinde tek geçiş kullan. */
+        body:is(.white-mod, .light-mode) .cat-cover {
+            filter: none !important;
+            -webkit-mask-image: none !important;
+            mask-image: none !important;
         }
 
-        /* Beyaz overlay'i sadece sol tarafa (yazı arkasına) odakla,
-           sağ tarafta görselin tamamı parlasın */
-        body.light-mode .cat-head::before {
+        body:is(.white-mod, .light-mode) .cat-head::before {
             background: linear-gradient(90deg,
-                rgba(255,250,243,.95) 0%,
-                rgba(255,248,238,.65) 38%,
-                rgba(255,248,238,.18) 72%,
-                rgba(255,248,238,0) 100%) !important;
+                rgba(247,241,231,.98) 0%,
+                rgba(247,241,231,.94) 20%,
+                rgba(247,241,231,.74) 36%,
+                rgba(247,241,231,0) 60%) !important;
+        }
+
+        body:is(.white-mod, .light-mode) .cat-meta,
+        body:is(.white-mod, .light-mode) .cat-meta i {
+            color: #805018 !important;
+            font-weight: 600 !important;
         }
 
         /* Kategori adını koyu yap + hafif beyaz halo ile okunaklık artır */
@@ -4327,13 +4395,6 @@
             font-weight: 700 !important;
             text-shadow: 0 1px 2px rgba(255,255,255,.55) !important;
         }
-
-        /* Kategori meta (ürün sayısı) — turuncu okunabilir */
-        body.light-mode .cat-meta {
-            color: #c47c12 !important;
-            font-weight: 600 !important;
-        }
-        body.light-mode .cat-meta i { color: #c47c12 !important; }
 
         /* Kategori aç/kapa butonu beyaz zeminde okunaklı */
         body.light-mode .cat-toggle {
@@ -4479,7 +4540,6 @@
         }
         .compact-mode .product-desc {
             font-size: .73rem !important;
-            display: -webkit-box !important;
             -webkit-line-clamp: 2 !important;
             -webkit-box-orient: vertical !important;
             overflow: hidden !important;
@@ -4572,14 +4632,12 @@
         .compact-mode .price { font-size: .82rem !important; padding: 3px 8px !important; white-space: nowrap !important; }
         .compact-mode .product-desc {
             font-size: .73rem !important;
-            display: -webkit-box !important;
             -webkit-line-clamp: 1 !important;
             -webkit-box-orient: vertical !important;
             overflow: hidden !important;
             margin-bottom: 4px !important;
             line-height: 1.4 !important;
         }
-        .compact-mode .product-desc.en { display: none !important; }
         .compact-mode .badge-list { gap: 4px !important; margin-top: 4px !important; }
         .compact-mode .badge { font-size: .62rem !important; padding: 2px 7px !important; }
         .compact-mode .spice-level { font-size: .62rem !important; }
@@ -4764,7 +4822,7 @@
             <div class="search-row">
                 <div class="search-wrap">
                     <i class="fas fa-search"></i>
-                    <input id="menuSearch" class="search" type="text" placeholder="Ürün ara..." data-i18n="ui_search_placeholder">
+                    <input id="menuSearch" class="search" type="text" placeholder="Ürün ara...">
                 </div>
                 <button class="view-toggle-btn" id="viewToggleBtn" type="button" onclick="toggleCompactMode()" title="Görünümü değiştir">
                     <i class="fas fa-list" id="viewToggleIcon"></i>
@@ -4772,7 +4830,7 @@
             </div>
 
             <div class="toolbar-row chips">
-                <button class="active" data-kat-btn="all" type="button" onclick="filterCategory('all', this)" data-i18n="ui_all">Tümü</button>
+                <button class="active" data-kat-btn="all" type="button" onclick="filterCategory('all', this)">Tümü</button>
                 {% for kat in menu_data.categories %}
                 <button data-kat-btn="{{ kat.id }}" type="button" onclick="filterCategory('{{ kat.id }}', this)" data-category-id="{{ kat.id }}">
                     <span class="tr">{{ kat.isim }}</span>
@@ -4785,8 +4843,9 @@
 
 
 
-        {% if one_cikan_urunler %}
-        <div class="section-title" id="featuredTitle" data-i18n="ui_featured_products">Öne Çıkan Ürünler</div>
+        {% set product_languages = [('tr', ''), ('en', '_en'), ('ru', '_ru'), ('it', '_it'), ('de', '_de'), ('fr', '_fr')] %}
+        {% if one_cikan_urunler and one_cikan_urunler|length >= 2 %}
+        <div class="section-title" id="featuredTitle">Öne Çıkan Ürünler</div>
         <div class="featured" id="featuredGrid">
             {% for urun in one_cikan_urunler[:12] %}
             <a class="feature-card"
@@ -4807,20 +4866,21 @@
                 <div class="feature-info">
                     {% if urun.badge_yeni or urun.badge_populer %}
                     <div class="feat-badges-row">
-                        {% if urun.badge_yeni %}<span class="feat-badge feat-badge-new">Yeni</span>{% endif %}
-                        {% if urun.badge_populer %}<span class="feat-badge feat-badge-popular">Popüler</span>{% endif %}
+                        {% if urun.badge_yeni %}<span class="feat-badge feat-badge-new" data-menu-label="newBadge">Yeni</span>{% endif %}
+                        {% if urun.badge_populer %}<span class="feat-badge feat-badge-popular" data-menu-label="popularBadge">Popüler</span>{% endif %}
                     </div>
                     {% endif %}
-                    <div class="feature-name tr">{{ urun.isim }}</div>
-                    <div class="feature-name en hidden">{{ urun.isim_en or urun.isim }}</div>
+                    {% for lang, suffix in product_languages %}
+                    <div class="feature-name {{ lang }}{{ ' hidden' if lang != 'tr' }}">{{ urun['isim' ~ suffix] or urun.isim }}</div>
+                    {% endfor %}
                 </div>
             </a>
             {% endfor %}
         </div>
         {% endif %}
 
-        <div class="section-title" id="menuTitle" data-i18n="ui_categories">Kategoriler</div>
-        <div class="empty-state" id="emptyState" data-i18n="ui_empty_state">Aradığınız kritere uygun ürün bulunamadı.</div>
+        <div class="section-title" id="menuTitle">Kategoriler</div>
+        <div class="empty-state" id="emptyState">Aradığınız kritere uygun ürün bulunamadı.</div>
 
             <div class="category-list" id="menuCategoriesWrap">
             {% for kat in menu_data.categories %}
@@ -4831,10 +4891,10 @@
                     {% else %}
                     <div class="cat-cover-placeholder"></div>
                     {% endif %}
-                    <div>
+                    <div class="cat-heading">
                         <div class="cat-name tr" data-category-id="{{ kat.id }}">{{ kat.isim }}</div>
                         <div class="cat-name en hidden" data-category-id="{{ kat.id }}">{{ kat.isim_en or kat.isim }}</div>
-                        <div class="cat-meta"><i class="fas fa-utensils" style="font-size:.7rem;opacity:.7"></i> {{ kat.products|length }} ürün</div>
+                        <div class="cat-meta"><i class="fas fa-utensils" style="font-size:.7rem;opacity:.7"></i> <span data-product-count="{{ kat.products|length }}">{{ kat.products|length }} ürün</span></div>
                     </div>
                     <div class="cat-toggle"><i class="fas fa-chevron-down"></i></div>
                 </div>
@@ -4844,7 +4904,7 @@
                         <div class="product menu-item"
                              id="product-{{ urun.id }}"
                              data-kat="{{ kat.id }}"
-                             data-name="{{ urun.isim|lower }}"
+                             data-name="{{ urun.isim }}"
                              data-tr="{{ urun.isim ~ ' ' ~ (urun.aciklama or '') }}"
                              data-en="{{ (urun.isim_en or urun.isim) ~ ' ' ~ (urun.aciklama_en or urun.aciklama or '') }}"
                              data-urun-tipi="{{ urun.urun_tipi or 'standart' }}"
@@ -4859,15 +4919,14 @@
                             <div class="product-body">
                                 <div class="product-top">
                                     <div>
-                                        <div class="product-name tr" data-product-name-id="{{ urun.id }}">{{ urun.isim }}</div>
-                                        <div class="product-name en hidden" data-product-name-id="{{ urun.id }}">{{ urun.isim_en or urun.isim }}</div>
+                                        {% for lang, suffix in product_languages %}
+                                        <div class="product-name {{ lang }}{{ ' hidden' if lang != 'tr' }}" data-product-name-id="{{ urun.id }}">{{ urun['isim' ~ suffix] or urun.isim }}</div>
+                                        {% endfor %}
                                         {% if urun.meat_origin %}
-                                        <div class="product-origin tr">Köken: {{ urun.meat_origin }}</div>
-                                        <div class="product-origin en hidden">Origin: {{ urun.meat_origin }}</div>
+                                        <div class="product-origin"><span data-menu-label="origin">Köken:</span> {{ urun.meat_origin }}</div>
                                         {% endif %}
                                         {% if urun.contains_alcohol %}
-                                        <div class="product-alcohol-warning tr"><i class="fas fa-wine-glass"></i> Alkol İçerir</div>
-                                        <div class="product-alcohol-warning en hidden"><i class="fas fa-wine-glass"></i> Contains Alcohol</div>
+                                        <div class="product-alcohol-warning"><i class="fas fa-wine-glass"></i> <span data-menu-label="alcohol">Alkol İçerir</span></div>
                                         {% endif %}
                                     </div>
                                     <div class="product-price-col">
@@ -4885,13 +4944,14 @@
                                     </div>
                                 </div>
 
-                                <div class="product-desc tr" data-product-desc-id="{{ urun.id }}">{{ urun.aciklama }}</div>
-                                <div class="product-desc en hidden" data-product-desc-id="{{ urun.id }}">{{ urun.aciklama_en or urun.aciklama }}</div>
+                                {% for lang, suffix in product_languages %}
+                                <div class="product-desc {{ lang }}{{ ' hidden' if lang != 'tr' }}" data-product-desc-id="{{ urun.id }}">{{ urun['aciklama' ~ suffix] or urun.aciklama }}</div>
+                                {% endfor %}
 
                                 <div class="badge-list">
-                                    {% if urun.badge_yeni %}<span class="badge new">Yeni</span>{% endif %}
-                                    {% if urun.badge_populer %}<span class="badge popular">Popüler</span>{% endif %}
-                                    {% if urun.badge_acili %}<span class="badge spicy">Acılı</span><span class="spice-level"><i class="fas fa-pepper-hot"></i>{{ '🌶️' * (urun.aci_seviyesi or 2) }}</span>{% endif %}
+                                    {% if urun.badge_yeni %}<span class="badge new" data-menu-label="newBadge">Yeni</span>{% endif %}
+                                    {% if urun.badge_populer %}<span class="badge popular" data-menu-label="popularBadge">Popüler</span>{% endif %}
+                                    {% if urun.badge_acili %}<span class="badge spicy" data-menu-label="spicyBadge">Acılı</span><span class="spice-level"><i class="fas fa-pepper-hot"></i>{{ '🌶️' * (urun.aci_seviyesi or 2) }}</span>{% endif %}
                                 </div>
                                 {% if urun.allergens %}
                                 <div class="allergen-tags">
@@ -4972,14 +5032,14 @@
                     <i class="fas fa-gift"></i>
                     <div class="confetti-container" id="confettiContainer"></div>
                 </div>
-                <h2 class="wifi-modal-title" data-i18n="ui_wifi_title">WiFi Şifresi</h2>
+                <h2 class="wifi-modal-title">WiFi Şifresi</h2>
                 <div class="wifi-password-box">
                     <span class="wifi-password" id="wifiPassword">{{ tenant.wifi_sifresi }}</span>
                     <button class="wifi-copy-btn" onclick="copyWifiPassword()" title="Kopyala">
                         <i class="fas fa-copy"></i>
                     </button>
                 </div>
-                <p class="wifi-hint" data-i18n="ui_wifi_hint">Kopyala butonuna tıklayarak şifreyi kopyalayabilirsiniz</p>
+                <p class="wifi-hint">Kopyala butonuna tıklayarak şifreyi kopyalayabilirsiniz</p>
             </div>
         </div>
     </div>
@@ -5029,7 +5089,7 @@
                 <div id="gmAllergenWrap" style="display:none">
                     <div class="grid-modal-divider"></div>
                     <div class="grid-modal-allergen-label">
-                        <i class="fas fa-triangle-exclamation"></i> Alerjenler
+                        <i class="fas fa-triangle-exclamation"></i> <span data-menu-label="allergens">Alerjenler</span>
                     </div>
                     <div class="grid-modal-allergens" id="gmAllergens"></div>
                 </div>
@@ -5048,7 +5108,8 @@
     <script>
         let currentLang = "{{ selected_lang or 'tr' }}";
         let currentCategory = 'all';
-        let currentThemeMode = 'dark';
+        const defaultWhiteTheme = document.body.classList.contains('white-mod');
+        let currentThemeMode = defaultWhiteTheme ? 'light' : 'dark';
         const openingTime = "{{ tenant.acilis_saati or '10:00' }}";
         const closingTime = "{{ tenant.kapanis_saati or '23:30' }}";
         // Garson sistemi için global değişkenler
@@ -5058,10 +5119,12 @@
 
         function applyTheme(mode) {
             currentThemeMode = mode === 'light' ? 'light' : 'dark';
-            document.body.classList.toggle('light-mode', currentThemeMode === 'light');
+            const isLight = currentThemeMode === 'light';
+            document.body.classList.toggle('white-mod', isLight && defaultWhiteTheme);
+            document.body.classList.toggle('light-mode', isLight && !defaultWhiteTheme);
             const fab = document.getElementById('themeFab');
             if (fab) {
-                const label = currentThemeMode === 'light' ? 'Koyu temaya don' : 'Acik temaya gec';
+                const label = isLight ? 'Koyu temaya geç' : 'Açık temaya geç';
                 fab.setAttribute('title', label);
                 fab.setAttribute('aria-label', label);
             }
@@ -5238,21 +5301,29 @@
             zh:'<img class="flag-icon" src="https://flagcdn.com/w20/cn.png" alt="ZH"> 中文'
         };
 
-        const SUPPORTED_LANGS = ['tr', 'en', 'ar', 'de', 'fr', 'ru', 'zh'];
+        const SUPPORTED_LANGS = ['tr', 'en', 'ar', 'de', 'fr', 'ru', 'zh', 'it'];
 
         const UI_TEXT = {
-            all:            { tr:'Tümü', en:'All', ar:'الكل', de:'Alle', fr:'Tous', ru:'Все', zh:'全部' },
-            featuredTitle:  { tr:'Öne Çıkan Ürünler', en:'Featured Products', ar:'المنتجات المميزة', de:'Empfohlene Produkte', fr:'Produits en vedette', ru:'Рекомендуемые', zh:'精选产品' },
-            menuTitle:      { tr:'Kategoriler', en:'Categories', ar:'الفئات', de:'Kategorien', fr:'Catégories', ru:'Категории', zh:'分类' },
-            searchPlaceholder: { tr:'Ürün ara...', en:'Search product...', ar:'ابحث عن منتج...', de:'Produkt suchen...', fr:'Rechercher...', ru:'Поиск...', zh:'搜索产品...' },
-            emptyState:     { tr:'Aradığınız kritere uygun ürün bulunamadı.', en:'No products matched your search.', ar:'لا توجد منتجات مطابقة.', de:'Keine Produkte gefunden.', fr:'Aucun produit trouvé.', ru:'Товары не найдены.', zh:'未找到相关产品。' },
-            splash:         { tr:"{{ tenant.splash_text or 'Lezzet menümüze hoş geldiniz' }}", en:'Welcome to our menu', ar:'مرحبا بكم في قائمتنا', de:'Willkommen auf unserer Speisekarte', fr:'Bienvenue sur notre menu', ru:'Добро пожаловать', zh:'欢迎浏览我们的菜单' },
-            openNow:        { tr:'Şu an açık', en:'Open now', ar:'مفتوح الآن', de:'Jetzt geöffnet', fr:'Ouvert maintenant', ru:'Сейчас открыто', zh:'正在营业' },
-            closedNow:      { tr:'Şu an kapalı', en:'Closed now', ar:'مغلق الآن', de:'Jetzt geschlossen', fr:'Fermé maintenant', ru:'Сейчас закрыто', zh:'已打烊' },
-            wifi:           { tr:'WiFi', en:'WiFi', ar:'واي فاي', de:'WLAN', fr:'WiFi', ru:'Wi-Fi', zh:'WiFi' },
-            wifiTitle:      { tr:'WiFi Şifresi', en:'WiFi Password', ar:'كلمة مرور الواي فاي', de:'WLAN-Passwort', fr:'Mot de passe WiFi', ru:'Пароль Wi-Fi', zh:'WiFi密码' },
-            copy:           { tr:'Kopyala', en:'Copy', ar:'نسخ', de:'Kopieren', fr:'Copier', ru:'Копировать', zh:'复制' },
-            wifiHint:       { tr:'Kopyala butonuna tıklayarak şifreyi kopyalayabilirsiniz', en:'Click copy button to copy the password', ar:'انقر على زر النسخ لنسخ كلمة المرور', de:'Klicken Sie auf Kopieren, um das Passwort zu kopieren', fr:'Cliquez sur Copier pour copier le mot de passe', ru:'Нажмите Копировать, чтобы скопировать пароль', zh:'点击复制按钮复制密码' }
+            newBadge:       { tr:'Yeni', en:'New', ar:'جديد', de:'Neu', fr:'Nouveau', ru:'Новинка', zh:'新品', it:'Nuovo' },
+            popularBadge:   { tr:'Popüler', en:'Popular', ar:'شائع', de:'Beliebt', fr:'Populaire', ru:'Популярное', zh:'人气', it:'Popolare' },
+            spicyBadge:     { tr:'Acılı', en:'Spicy', ar:'حار', de:'Scharf', fr:'Épicé', ru:'Острое', zh:'辣', it:'Piccante' },
+            allergens:      { tr:'Alerjenler', en:'Allergens', ar:'مسببات الحساسية', de:'Allergene', fr:'Allergènes', ru:'Аллергены', zh:'过敏原', it:'Allergeni' },
+            origin:         { tr:'Köken:', en:'Origin:', ar:'المنشأ:', de:'Herkunft:', fr:'Origine :', ru:'Происхождение:', zh:'产地：', it:'Origine:' },
+            alcohol:        { tr:'Alkol İçerir', en:'Contains alcohol', ar:'يحتوي على الكحول', de:'Enthält Alkohol', fr:'Contient de l’alcool', ru:'Содержит алкоголь', zh:'含酒精', it:'Contiene alcol' },
+            oneProduct:     { tr:'{count} ürün', en:'{count} item', ar:'المنتجات: {count}', de:'{count} Produkt', fr:'{count} produit', ru:'Позиций: {count}', zh:'共 {count} 项', it:'{count} prodotto' },
+            productCount:   { tr:'{count} ürün', en:'{count} items', ar:'المنتجات: {count}', de:'{count} Produkte', fr:'{count} produits', ru:'Позиций: {count}', zh:'共 {count} 项', it:'{count} prodotti' },
+            all:            { tr:'Tümü', en:'All', ar:'الكل', de:'Alle', fr:'Tous', ru:'Все', zh:'全部', it:'Tutto' },
+            featuredTitle:  { tr:'Öne Çıkan Ürünler', en:'Featured Products', ar:'المنتجات المميزة', de:'Empfohlene Produkte', fr:'Produits en vedette', ru:'Рекомендуемые', zh:'精选产品', it:'Prodotti in evidenza' },
+            menuTitle:      { tr:'Kategoriler', en:'Categories', ar:'الفئات', de:'Kategorien', fr:'Catégories', ru:'Категории', zh:'分类', it:'Categorie' },
+            searchPlaceholder: { tr:'Ürün ara...', en:'Search product...', ar:'ابحث عن منتج...', de:'Produkt suchen...', fr:'Rechercher...', ru:'Поиск...', zh:'搜索产品...', it:'Cerca prodotti...' },
+            emptyState:     { tr:'Aradığınız kritere uygun ürün bulunamadı.', en:'No products matched your search.', ar:'لا توجد منتجات مطابقة.', de:'Keine Produkte gefunden.', fr:'Aucun produit trouvé.', ru:'Товары не найдены.', zh:'未找到相关产品。', it:'Nessun prodotto corrisponde alla ricerca.' },
+            splash:         { tr:"{{ tenant.splash_text or 'Lezzet menümüze hoş geldiniz' }}", en:'Welcome to our menu', ar:'مرحبا بكم في قائمتنا', de:'Willkommen auf unserer Speisekarte', fr:'Bienvenue sur notre menu', ru:'Добро пожаловать', zh:'欢迎浏览我们的菜单', it:'Benvenuti nel nostro menu' },
+            openNow:        { tr:'Şu an açık', en:'Open now', ar:'مفتوح الآن', de:'Jetzt geöffnet', fr:'Ouvert maintenant', ru:'Сейчас открыто', zh:'正在营业', it:'Aperto ora' },
+            closedNow:      { tr:'Şu an kapalı', en:'Closed now', ar:'مغلق الآن', de:'Jetzt geschlossen', fr:'Fermé maintenant', ru:'Сейчас закрыто', zh:'已打烊', it:'Chiuso ora' },
+            wifi:           { tr:'WiFi', en:'WiFi', ar:'واي فاي', de:'WLAN', fr:'WiFi', ru:'Wi-Fi', zh:'WiFi', it:'Wi-Fi' },
+            wifiTitle:      { tr:'WiFi Şifresi', en:'WiFi Password', ar:'كلمة مرور الواي فاي', de:'WLAN-Passwort', fr:'Mot de passe WiFi', ru:'Пароль Wi-Fi', zh:'WiFi密码', it:'Password Wi-Fi' },
+            copy:           { tr:'Kopyala', en:'Copy', ar:'نسخ', de:'Kopieren', fr:'Copier', ru:'Копировать', zh:'复制', it:'Copia' },
+            wifiHint:       { tr:'Kopyala butonuna tıklayarak şifreyi kopyalayabilirsiniz', en:'Click copy button to copy the password', ar:'انقر على زر النسخ لنسخ كلمة المرور', de:'Klicken Sie auf Kopieren, um das Passwort zu kopieren', fr:'Cliquez sur Copier pour copier le mot de passe', ru:'Нажмите Копировать, чтобы скопировать пароль', zh:'点击复制按钮复制密码', it:'Tocca il pulsante per copiare la password' }
         };
 
         function langText(group, lang) {
@@ -5281,9 +5352,9 @@
             }
         }
 
-        const FLAG_MAP  = { tr:'tr', en:'gb', ar:'sa', de:'de', fr:'fr', ru:'ru', zh:'cn' };
-        const CODE_MAP  = { tr:'TR', en:'EN', ar:'AR', de:'DE', fr:'FR', ru:'RU', zh:'ZH' };
-        const ENTER_MAP = { tr:'Menüye Gir', en:'Enter Menu', ar:'دخول القائمة', de:'Menü öffnen', fr:'Voir le menu', ru:'Открыть меню', zh:'进入菜单' };
+        const FLAG_MAP  = { tr:'tr', en:'gb', ar:'sa', de:'de', fr:'fr', ru:'ru', zh:'cn', it:'it' };
+        const CODE_MAP  = { tr:'TR', en:'EN', ar:'AR', de:'DE', fr:'FR', ru:'RU', zh:'ZH', it:'IT' };
+        const ENTER_MAP = { tr:'Menüye Gir', en:'Enter Menu', ar:'دخول القائمة', de:'Menü öffnen', fr:'Voir le menu', ru:'Открыть меню', zh:'进入菜单', it:'Entra nel menu' };
 
         function setLang(lang, btn) {
             lang = SUPPORTED_LANGS.includes(lang) ? lang : 'tr';
@@ -5296,12 +5367,14 @@
             if (mf) { mf.src = `https://flagcdn.com/w20/${FLAG_MAP[lang]||'tr'}.png`; mf.alt = CODE_MAP[lang]||lang; }
             if (mc) mc.textContent = CODE_MAP[lang] || lang.toUpperCase();
             localStorage.setItem('selectedLanguage', lang);
+            if (window.i18nManager) window.i18nManager.currentLang = lang;
             fetch('/r/{{ tenant.slug }}/set-language', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ lang: lang })
             }).catch(() => {});
             // RTL
+            document.documentElement.lang = lang;
             document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
             document.body.classList.toggle('lang-rtl', lang === 'ar');
             applyLanguageVisibility(lang);
@@ -5331,7 +5404,6 @@
             const stableLang = SUPPORTED_LANGS.includes(lang) ? lang : 'tr';
             const allChip = document.querySelector('[data-kat-btn="all"]');
             if (allChip) {
-                allChip.removeAttribute('data-i18n');
                 allChip.textContent = langText('all', stableLang);
             }
             if (ftEl) ftEl.textContent = langText('featuredTitle', stableLang);
@@ -5339,6 +5411,15 @@
             document.getElementById('menuSearch').placeholder = langText('searchPlaceholder', stableLang);
             document.getElementById('emptyState').textContent = langText('emptyState', stableLang);
             if (_subEl) _subEl.textContent = langText('splash', stableLang);
+            document.querySelectorAll('[data-menu-label]').forEach(el => {
+                el.textContent = langText(el.dataset.menuLabel, stableLang);
+            });
+            const countFormat = new Intl.NumberFormat(stableLang);
+            document.querySelectorAll('[data-product-count]').forEach(el => {
+                const count = Number(el.dataset.productCount);
+                const key = count === 1 ? 'oneProduct' : 'productCount';
+                el.textContent = langText(key, stableLang).replace('{count}', countFormat.format(count));
+            });
 
             // WiFi modal metinlerini güncelle
             const wifiTitle = document.querySelector('.wifi-modal-title');
@@ -5361,9 +5442,9 @@
         }
 
         function applyLanguageVisibility(lang) {
-            const supported = ['tr', 'en', 'ar', 'de', 'fr', 'ru', 'zh'];
+            const supported = SUPPORTED_LANGS;
             const order = [lang, 'en', 'tr'].filter((v, i, arr) => supported.includes(v) && arr.indexOf(v) === i);
-            const langSelector = '.tr,.en,.ar,.de,.fr,.ru,.zh';
+            const langSelector = supported.map(code => '.' + code).join(',');
 
             const allLocalized = Array.from(document.querySelectorAll(langSelector));
             allLocalized.forEach(el => el.classList.add('hidden'));
@@ -5400,6 +5481,15 @@
             });
         }
 
+        function scrollToMenuTarget(target) {
+            const toolbar = document.querySelector('.toolbar');
+            const offset = toolbar
+                ? toolbar.offsetHeight + (parseFloat(getComputedStyle(toolbar).top) || 0) + 8
+                : 100;
+            const top = target.getBoundingClientRect().top + window.scrollY - offset;
+            window.scrollTo({ top, behavior: 'smooth' });
+        }
+
         function filterCategory(kat, btn) {
             currentCategory = kat;
             document.querySelectorAll('.chips button').forEach(b => b.classList.remove('active'));
@@ -5428,10 +5518,7 @@
 
                 setTimeout(() => {
                     const menuTitle = document.getElementById('menuTitle');
-                    if (menuTitle) {
-                        const y = menuTitle.getBoundingClientRect().top + window.scrollY - 92;
-                        window.scrollTo({ top: y, behavior: 'smooth' });
-                    }
+                    if (menuTitle && currentCategory === 'all') scrollToMenuTarget(menuTitle);
                 }, openCats.length ? 420 : 80);
                 return;
             }
@@ -5450,10 +5537,10 @@
             applyFilters();
 
             const targetCard = document.querySelector(`.menu-category[data-kat="${kat}"]`);
-            if (!targetCard) return;
+            if (!targetCard || targetCard.classList.contains('hidden')) return;
 
-            // 3) Kategori zaten açık değilse aç
-            if (!targetCard.classList.contains('open')) {
+            const wasOpen = targetCard.classList.contains('open');
+            if (!wasOpen) {
                 targetCard.classList.add('open');
                 const content = targetCard.querySelector('.cat-content');
                 if (content) {
@@ -5481,14 +5568,12 @@
             // 6) Smooth scroll — kategori başlığına git
             const waitMs = wasOpen ? 80 : 400;
             setTimeout(() => {
-                const toolbar = document.querySelector('.toolbar');
-                const toolbarH = toolbar ? toolbar.getBoundingClientRect().bottom : 100;
-                const y = targetCard.getBoundingClientRect().top + window.scrollY - toolbarH - 8;
-                window.scrollTo({ top: y, behavior: 'smooth' });
+                if (currentCategory !== kat || targetCard.classList.contains('hidden')) return;
+                scrollToMenuTarget(targetCard);
             }, waitMs);
         }
 
-        function toggleCategory(id) {
+        function toggleCategory(id, scroll = true) {
             const card = document.querySelector(`.menu-category[data-kat="${id}"]`);
             if (!card) return;
             const isOpen = card.classList.contains('open');
@@ -5529,15 +5614,11 @@
                     });
                 }
 
-                // Premium scroll — açılma animasyonuyla senkronize
-                setTimeout(() => {
-                    const cardTop = card.getBoundingClientRect().top + window.scrollY;
-                    const headerOffset = 100;
-                    window.scrollTo({
-                        top: cardTop - headerOffset,
-                        behavior: 'smooth'
-                    });
-                }, 140);
+                if (scroll) {
+                    setTimeout(() => {
+                        if (card.classList.contains('open') && !card.classList.contains('hidden')) scrollToMenuTarget(card);
+                    }, 140);
+                }
             } else {
                 // Kendi kendine kapanıyor
                 const content = card.querySelector('.cat-content');
@@ -5555,11 +5636,9 @@
 
         // Türkçe karakter normalize
         function normTR(str) {
-            return (str || '').toLowerCase()
-                .replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ş/g,'s')
-                .replace(/ı/g,'i').replace(/ö/g,'o').replace(/ç/g,'c')
-                .replace(/İ/g,'i').replace(/Ğ/g,'g').replace(/Ü/g,'u')
-                .replace(/Ş/g,'s').replace(/Ö/g,'o').replace(/Ç/g,'c');
+            return (str || '').normalize('NFC').toLocaleLowerCase('tr')
+                .replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's')
+                .replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ç/g, 'c');
         }
 
         function applyFilters() {
@@ -5574,9 +5653,9 @@
             });
 
             document.querySelectorAll('.menu-item').forEach(item => {
-                const nameText = normTR(item.dataset.name || '');
                 const categoryOk = currentCategory === 'all' || item.dataset.kat === currentCategory;
-                const searchOk = !isSearching || nameText.includes(q);
+                const searchOk = !isSearching || Array.from(item.querySelectorAll('.product-name'))
+                    .some(name => normTR(name.textContent).includes(q));
                 const show = categoryOk && searchOk;
                 item.classList.toggle('hidden', !show);
                 if (show) visibleCount++;
@@ -5610,8 +5689,8 @@
             const featured = document.getElementById('featuredGrid');
             const featTitle = document.getElementById('featuredTitle');
             const hideFeatured = isSearching || currentCategory !== 'all';
-            if (featTitle) { featTitle.classList.toggle('featured-collapsed', hideFeatured); featTitle.style.display = ''; }
-            if (featured)  { featured.classList.toggle('featured-collapsed', hideFeatured); featured.style.display = ''; }
+            if (featTitle) featTitle.classList.toggle('featured-collapsed', hideFeatured);
+            if (featured) featured.classList.toggle('featured-collapsed', hideFeatured);
 
             const spotlight = document.getElementById('categorySpotlight');
             if (spotlight) {
@@ -5684,7 +5763,7 @@
             const categoryCard = document.querySelector(`.menu-category[data-kat="${categoryId}"]`);
             const needsOpen = categoryCard && !categoryCard.classList.contains('open');
             if (needsOpen) {
-                toggleCategory(categoryId);
+                toggleCategory(categoryId, false);
             }
 
             document.querySelectorAll('.product.hash-focus').forEach(el => el.classList.remove('hash-focus'));
@@ -5692,10 +5771,7 @@
             // Kategori yeni açılıyorsa daha uzun bekle (open animasyonu için)
             const waitMs = needsOpen ? 380 : 80;
             setTimeout(() => {
-                const toolbar = document.querySelector('.toolbar');
-                const stickyOffset = toolbar ? toolbar.getBoundingClientRect().bottom : 92;
-                const top = target.getBoundingClientRect().top + window.scrollY - stickyOffset - 8;
-                window.scrollTo({ top, behavior: 'smooth' });
+                scrollToMenuTarget(target);
                 // Scroll bittikten sonra focus efekti uygula (daha premium hissi)
                 setTimeout(() => {
                     target.classList.add('hash-focus');
@@ -5821,18 +5897,6 @@
             fetch('/r/{{ tenant.slug }}/urun_goruntule/' + uid, { method: 'POST' }).catch(() => {});
         }
 
-        // Öne çıkan section: yeterli ürün yoksa gizle
-        (function() {
-            const grid = document.getElementById('featuredGrid');
-            const title = document.getElementById('featuredTitle');
-            if (!grid || !title) return;
-            const cards = grid.querySelectorAll('.feature-card');
-            if (cards.length < 2) {
-                grid.style.display = 'none';
-                title.style.display = 'none';
-            }
-        })();
-
         function openProductLightbox(src, alt, event) {
             if (event) {
                 event.preventDefault();
@@ -5911,16 +5975,17 @@
         if (GORUNUM === 'grid') {
             document.querySelectorAll('.product').forEach(card => {
                 card.addEventListener('click', function(e) {
+                    if (e.defaultPrevented) return;
                     e.preventDefault();
                     const img    = this.querySelector('img');
-                    const nameEl = this.querySelector('.product-name.tr') || this.querySelector('.product-name');
+                    const nameEl = this.querySelector('.product-name:not(.hidden)');
                     const price  = this.querySelector('.price');
-                    const descEl = this.querySelector('.product-desc.tr') || this.querySelector('.product-desc');
+                    const descEl = this.querySelector('.product-desc:not(.hidden)');
                     const badges = this.querySelector('.badge-list');
                     const alrjEl = this.querySelector('.allergen-tags');
                     const legal  = this.querySelector('.legal-badges');
-                    const origin = this.querySelector('.product-origin.tr') || this.querySelector('.product-origin');
-                    const alcohol = this.querySelector('.product-alcohol-warning.tr') || this.querySelector('.product-alcohol-warning');
+                    const origin = this.querySelector('.product-origin:not(.hidden)');
+                    const alcohol = this.querySelector('.product-alcohol-warning:not(.hidden)');
 
                     const gmImg        = document.getElementById('gmImg');
                     const gmName       = document.getElementById('gmName');
@@ -5934,6 +5999,7 @@
                     // Görsel
                     if (img && img.src && !img.src.endsWith('/')) {
                         gmImg.src = img.src;
+                        gmImg.alt = nameEl?.textContent.trim() || '';
                         gmImg.classList.remove('hidden');
                     } else {
                         gmImg.classList.add('hidden');
@@ -5947,15 +6013,13 @@
                     // Rozetler
                     gmBdg.innerHTML = badges ? badges.innerHTML : '';
 
-                    // Legal (kalori, gramaj)
-                    gmLegal.innerHTML = '';
-                    if (legal && legal.children.length > 0) gmLegal.innerHTML = legal.innerHTML;
-                    if (origin && origin.textContent.trim()) {
-                        gmLegal.innerHTML += '<span style="font-size:.72rem;color:var(--muted);background:rgba(255,255,255,.06);padding:2px 8px;border-radius:99px;display:inline-block">' + origin.textContent.trim() + '</span>';
-                    }
-
-                    if (alcohol && alcohol.textContent.trim()) {
-                        gmLegal.innerHTML += '<span style="font-size:.72rem;color:#ff8a9b;background:rgba(255,90,120,.08);padding:2px 8px;border-radius:99px;display:inline-block">' + alcohol.textContent.trim() + '</span>';
+                    gmLegal.innerHTML = legal ? legal.innerHTML : '';
+                    for (const field of [origin, alcohol]) {
+                        if (!field || !field.textContent.trim()) continue;
+                        const note = document.createElement('span');
+                        note.className = 'grid-modal-legal-note';
+                        note.textContent = field.textContent.trim();
+                        gmLegal.appendChild(note);
                     }
 
                     // Alerjenler
@@ -5999,7 +6063,8 @@
             const savedLang   = localStorage.getItem('menu_lang_pref');
             const savedTheme  = localStorage.getItem('menu_theme_mode');
 
-            applyTheme(savedTheme || 'dark');
+            if (savedTheme === 'light' || savedTheme === 'dark') applyTheme(savedTheme);
+            else applyTheme(currentThemeMode);
             const savedView = localStorage.getItem('menu_view_mode');
             applyCompactMode(savedView === null ? true : savedView === 'compact');
             updateWorkingStatus();
@@ -6102,10 +6167,10 @@
                 event.preventDefault();
                 event.stopPropagation();
                 window.location.href = '/r/{{ tenant.slug }}/builder/' + urunId;
-            } else {
+            } else if (GORUNUM !== 'grid') {
                 const img = productCard.querySelector('img');
                 if (!img) return;   // resmi olmayan ürün: büyütülecek görsel yok
-                const name = productCard.querySelector('.product-name.tr').textContent;
+                const name = productCard.querySelector('.product-name:not(.hidden)')?.textContent.trim() || '';
                 openProductLightbox(img.src, name, event);
             }
         }
@@ -6130,6 +6195,7 @@
 
             scripts.forEach(src => {
                 const script = document.createElement('script');
+                script.async = false;
                 script.src = src;
                 script.onload = function() {
                     console.log('Script loaded:', src);
@@ -6152,6 +6218,7 @@
             if (e.key === 'Escape') {
                 forceCloseProductModal();
                 closeLightbox();
+                if (document.getElementById('gridModal').classList.contains('open')) closeGridModal();
                 document.getElementById('langDropdown')?.classList.remove('open');
                 document.getElementById('langTrigger')?.classList.remove('open');
                 document.getElementById('langTrigger')?.setAttribute('aria-expanded', 'false');
