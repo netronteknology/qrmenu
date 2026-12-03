@@ -1872,8 +1872,12 @@
         }
 
         .chips {
+            justify-content: flex-start;
             margin-top: 4px;
+            padding-inline: 4px;
         }
+        .chips > :first-child { margin-inline-start: auto; }
+        .chips > :last-child { margin-inline-end: auto; }
 
         .spice-level {
             display: inline-flex;
@@ -3482,9 +3486,11 @@
         }
 
         @media (max-width: 480px) {
-            /* Lightbox hariç küçük ekran optimizasyonu */
-            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *) {
+            /* Öne çıkan ürünlerin animasyon sürelerini koru. */
+            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *):not(:where(#featuredGrid *)) {
                 animation-duration: 0.1s !important;
+            }
+            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *) {
                 transition-duration: 0.1s !important;
             }
 
@@ -4190,25 +4196,33 @@
         }
 
         /* Dönen altın halka */
-        #featuredGrid .feature-card::before {
-            content: "";
+        #featuredGrid .feature-orbit {
             position: absolute;
-            top: -4px; left: 0;
-            width: 78px; height: 78px;
+            top: -4px;
+            inset-inline-start: 0;
+            width: 78px;
+            height: 78px;
+            border: 2px solid var(--gold);
+            border-top-color: #fff2bf;
             border-radius: 50%;
-            background: conic-gradient(from 0deg,
-                transparent 0deg, transparent 190deg,
-                var(--gold) 260deg, var(--gold-2, var(--gold)) 315deg,
-                #fff6d6 348deg, transparent 360deg);
-            -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
-                    mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
             animation: featSpin 3.4s linear infinite;
-            will-change: transform;
             pointer-events: none;
             z-index: 0;
         }
-        #featuredGrid .feature-card:nth-child(2n)::before { animation-duration: 4s;   animation-delay: -1.1s; }
-        #featuredGrid .feature-card:nth-child(3n)::before { animation-duration: 3.1s; animation-delay: -2s; }
+        @supports (background: conic-gradient(red, blue)) and
+            ((mask-image: radial-gradient(black, transparent)) or (-webkit-mask-image: radial-gradient(black, transparent))) {
+            #featuredGrid .feature-orbit {
+                border: 0;
+                background: conic-gradient(
+                    rgba(177, 103, 12, .45) 0deg, rgba(177, 103, 12, .45) 190deg,
+                    var(--gold) 260deg, var(--gold-2, var(--gold)) 315deg,
+                    #fff0b5 348deg, rgba(177, 103, 12, .45) 360deg);
+                -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+                mask-image: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+            }
+        }
+        #featuredGrid .feature-card:nth-child(2n) .feature-orbit { animation-duration: 4s; animation-delay: -1.1s; }
+        #featuredGrid .feature-card:nth-child(3n) .feature-orbit { animation-duration: 3.1s; animation-delay: -2s; }
         @keyframes featSpin { to { transform: rotate(360deg); } }
 
         /* Nefes alan parıltı + fotoğraf her zaman halkanın önünde */
@@ -4228,10 +4242,10 @@
         #featuredGrid .feature-card:hover .feature-img img { transform: scale(1.08) !important; }
 
         /* Yıldız rozeti */
-        #featuredGrid .feature-card::after {
-            content: "\2605";
+        #featuredGrid .feature-star {
             position: absolute;
-            top: -3px; right: 2px;
+            top: -3px;
+            inset-inline-end: 2px;
             width: 17px; height: 17px;
             display: flex; align-items: center; justify-content: center;
             border-radius: 50%;
@@ -4243,7 +4257,7 @@
             pointer-events: none;
             animation: featStar 2.2s ease-in-out infinite;
         }
-        #featuredGrid .feature-card:nth-child(2n)::after { animation-delay: -1s; }
+        #featuredGrid .feature-card:nth-child(2n) .feature-star { animation-delay: -1s; }
         @keyframes featStar {
             0%, 100% { transform: scale(1)    rotate(0deg); }
             50%      { transform: scale(1.18) rotate(14deg); }
@@ -4251,8 +4265,8 @@
 
         @media (prefers-reduced-motion: reduce) {
             #featuredGrid .feature-card,
-            #featuredGrid .feature-card::before,
-            #featuredGrid .feature-card::after,
+            #featuredGrid .feature-orbit,
+            #featuredGrid .feature-star,
             #featuredGrid .feature-card .feature-img { animation: none !important; }
         }
 
@@ -4906,6 +4920,8 @@
                data-tr="{{ urun.isim ~ ' ' ~ (urun.aciklama or '') }}"
                data-en="{{ (urun.isim_en or urun.isim) ~ ' ' ~ (urun.aciklama_en or urun.aciklama or '') }}"
                data-product-id="{{ urun.id }}">
+                <span class="feature-orbit" aria-hidden="true"></span>
+                <span class="feature-star" aria-hidden="true">★</span>
                 <div class="feature-img">
                     {% if urun.resim %}
                     <img src="{% if urun.resim.startswith('http') %}{{ urun.resim }}{% else %}/static/uploads/{{ tenant.slug }}/urunler/{{ urun.resim }}{% endif %}" alt="{{ urun.isim }}" loading="lazy">
