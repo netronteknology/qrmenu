@@ -33,7 +33,8 @@
         .container { max-width:600px; margin:0 auto; padding:16px; }
         
         .product-hero { background:var(--card); border-radius:20px; overflow:hidden; margin-bottom:16px; border:1px solid var(--line); }
-        .product-img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block; }
+        .product-img { width:100%; aspect-ratio:4/3; object-fit:contain; display:block; }
+        .product-img[hidden] { display:none; }
         .product-info { padding:20px; }
         .product-name { font-size:1.4rem; font-weight:700; margin-bottom:8px; line-height:1.3; }
         .product-desc { color:var(--muted); font-size:.9rem; line-height:1.6; margin-bottom:16px; }
@@ -105,8 +106,8 @@
 
     <div class="container">
         <div class="product-hero">
-            {% if urun.resim %}
-            <img src="{{ urun.resim }}" alt="{{ urun.isim }}" class="product-img">
+            {% if product_photo_url %}
+            <img src="{{ product_photo_url }}" alt="{{ urun.isim }}" class="product-img" onerror="this.hidden = true">
             {% else %}
             <div class="product-img" style="background:linear-gradient(135deg,rgba(243,156,18,.1),rgba(243,156,18,.02));display:flex;align-items:center;justify-content:center">
                 <i class="fas fa-utensils" style="font-size:3rem;color:var(--gold);opacity:.3"></i>
