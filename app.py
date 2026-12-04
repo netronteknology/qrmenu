@@ -204,6 +204,15 @@ def get_menu_data(tenant_slug):
     
     return menu_data
 
+def product_builder_groups(product_id, product_type, groups):
+    if product_type != 'builder':
+        return []
+    return [
+        group for group in groups
+        if group['secenekler'] and group['urun_id'] in (None, product_id)
+    ]
+
+
 def get_translation(text_dict, lang='tr'):
     """Otomatik çeviri fonksiyonu - fallback sistemi ile"""
     if not isinstance(text_dict, dict):
@@ -1399,6 +1408,11 @@ def menu(slug):
     # Dinamik menü verisi yapısını kullan
     menu_data = get_menu_data(slug)
     
+    for product in menu_data['products']:
+        product['has_builder_options'] = bool(product_builder_groups(
+            product['id'], product['urun_tipi'], menu_data['builder_groups'],
+        ))
+
     # Öne çıkan ürünleri filtrele
     one_cikanlar = [p for p in menu_data['products'] if p['one_cikan']]
     
@@ -1437,18 +1451,20 @@ def builder_product(slug, urun_id):
     
     menu_data = get_menu_data(slug)
     
-    # Ürün için uygun builder gruplarını filtrele
-    builder_gruplar = []
-    for grup in menu_data['builder_groups']:
-        # Grup ya tüm builder ürünleri için ya da bu ürün için özel
-        if grup['urun_id'] is None or grup['urun_id'] == urun.id:
-            builder_gruplar.append(grup)
-    
+    builder_gruplar = product_builder_groups(urun.id, urun.urun_tipi, menu_data['builder_groups'])
+    if not builder_gruplar:
+        return redirect(url_for('menu', slug=slug, _anchor=f'product-{urun.id}'))
+
+    product_photo_url = urun.resim or ''
+    if product_photo_url and not product_photo_url.startswith(('http://', 'https://', '/')):
+        product_photo_url = url_for('static', filename=f'uploads/{slug}/urunler/{product_photo_url}')
+
     return render_template('menu/builder.html',
-                         tenant=tenant,
-                         urun=urun,
-                         builder_gruplar=builder_gruplar,
-                         selected_lang=selected_lang)
+                           tenant=tenant,
+                           urun=urun,
+                           product_photo_url=product_photo_url,
+                           builder_gruplar=builder_gruplar,
+                           selected_lang=selected_lang)
 
 
 @app.route('/r/<slug>/api/siparis_ekle', methods=['POST'])
@@ -1782,6 +1798,21 @@ def t_admin(slug, tenant, me):
         kategoriler=kats, urunler=uruns,
         kullanicilar=users, qrcodes=qrs, builder_gruplar=builder_gruplar, local_url=local,
         standard_allergens=STANDARD_ALLERGENS)
+
+
+@app.route('/r/<slug>/admin/basili-menu')
+@login_required
+def t_basili_menu(slug, tenant, me):
+    catalog = get_menu_data(slug)
+    return render_template(
+        'tenant/basili_menu.html',
+        tenant=tenant,
+        categories=catalog['categories'],
+        has_products=bool(catalog['products']),
+        show_descriptions=request.args.get('aciklama') == '1',
+        show_photos=request.args.get('fotograf') == '1',
+        format_try=format_try,
+    )
 
 
 # ── Ayarlar ──
