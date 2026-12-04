@@ -51,6 +51,7 @@ body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
 .btn-sm{padding:6px 11px;font-size:.77rem;border-radius:9px}
 .wrap{max-width:1280px;margin:0 auto;padding:26px 24px 80px;position:relative;z-index:1}
 .stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:20px}
+.cash-stats{margin-bottom:0}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;position:relative;overflow:hidden;transition:.25s}.stat:hover{transform:translateY(-2px);box-shadow:0 12px 32px rgba(0,0,0,.3)}
 .stat:hover{transform:translateY(-1px);border-color:rgba(255,255,255,.12)}
 .stat::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;border-radius:99px}
@@ -90,6 +91,7 @@ select option{background:#111;color:#fff}
 .form-note{margin-top:10px;padding:9px 13px;background:rgba(99,57,255,.05);border:1px solid rgba(99,57,255,.11);border-radius:10px;font-size:.77rem;color:rgba(255,255,255,.35);display:flex;align-items:center;gap:8px}
 .form-note i{color:var(--pu2);flex-shrink:0}
 .form-note code{color:var(--pu2);background:rgba(99,57,255,.1);padding:2px 7px;border-radius:5px;font-size:.78rem}
+.customer-select{background:#1a1a1a;border:1px solid rgba(255,255,255,.12);color:#f0f0f0;border-radius:10px;padding:5px 8px;font-size:.75rem;cursor:pointer;max-width:160px}
 .table-wrap{overflow-x:auto;border-radius:14px;border:1px solid var(--line)}
 table{width:100%;border-collapse:collapse;font-size:.83rem}
 thead th{padding:10px 14px;text-align:left;color:rgba(255,255,255,.28);font-weight:700;border-bottom:1px solid var(--line2);text-transform:uppercase;font-size:.68rem;letter-spacing:.9px;background:rgba(255,255,255,.02)}
@@ -114,6 +116,7 @@ td{padding:13px 14px;vertical-align:middle}
 .s-pasif::before{background:var(--red)}
 .actions{display:flex;gap:5px;flex-wrap:wrap}
 .pkg-form{display:flex;gap:5px;align-items:center}
+.pkg-save-label{display:none}
 .pkg-form select{width:100px;padding:5px 9px;font-size:.77rem}
 .lis-label{font-size:.7rem;font-weight:700;margin-top:3px;display:block}
 .lis-bar{margin-top:4px;height:4px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden;width:110px}
@@ -245,7 +248,7 @@ td{padding:13px 14px;vertical-align:middle}
 .overdue-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:99px;font-size:.65rem;font-weight:800;background:rgba(231,76,60,.12);color:#e74c3c;border:1px solid rgba(231,76,60,.2);animation:overdueFlash 1.8s ease-in-out infinite}
 @keyframes overdueFlash{0%,100%{opacity:1}50%{opacity:.6}}
 @media(max-width:1000px){.stats-grid{grid-template-columns:1fr 1fr 1fr}.fg-5{grid-template-columns:1fr 1fr}.quick-grid,.mini-grid,.plan-grid{grid-template-columns:1fr}}
-@media(max-width:640px){.stats-grid{grid-template-columns:1fr 1fr}.topbar{padding:0 14px}.wrap{padding:16px 12px 80px}.fg-3,.fg-2{grid-template-columns:1fr}.chart-bars{gap:8px}.top-actions{align-items:flex-start}}
+
 /* ── SCROLLBAR ── */
 ::-webkit-scrollbar{width:5px;height:5px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -255,6 +258,82 @@ td{padding:13px 14px;vertical-align:middle}
 .modal{background:#0f0f0f;border:1px solid rgba(255,255,255,.09);border-radius:24px;padding:26px;width:100%;max-width:540px;animation:mci .3s cubic-bezier(.22,1,.36,1);text-align:left;margin:auto;box-shadow:0 40px 80px rgba(0,0,0,.6),0 0 0 1px rgba(99,57,255,.08)}
 /* ── MUSTERI KART HOVER ── */
 .musteri-kart:hover{border-color:rgba(99,57,255,.22);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+@media (max-width: 640px) {
+  .topbar { position: relative; padding: 0 12px; gap: 8px; }
+  .brand { min-width: 0; gap: 8px; }
+  .brand-icon { flex: 0 0 34px; }
+  .brand-name { font-size: .83rem; }
+  .topbar .btn { white-space: nowrap; }
+  .tab-nav {
+    top: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px 12px;
+  }
+  .tab-btn { justify-content: center; padding: 6px 4px; min-height: 44px; border-radius: 9px; color: #bcb5c9; }
+  .tab-btn.active { color: #e3d9ff; background: rgba(99, 57, 255, .28); transform: none; }
+  .tab-indicator { display: none; }
+  .tab-content.active { animation: none; opacity: 1; }
+  .wrap { padding: 16px 12px 48px; overflow-wrap: anywhere; }
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat { padding: 12px; }
+  .stat-n { font-size: 1.38rem; }
+  .card { padding: 14px; }
+  .card-head { flex-wrap: wrap; }
+  .fg-2, .fg-3, .fg-5, .modal-2col, .modal-3col { grid-template-columns: minmax(0, 1fr); }
+  .form-grid > *, .modal form > * { min-width: 0; }
+  .btn { min-height: 44px; min-width: 44px; justify-content: center; }
+  input:not([type=checkbox]), select, textarea { font-size: 16px; min-height: 44px; }
+  .modal-ov { padding: 10px; overscroll-behavior: contain; }
+  .modal { padding: 16px; }
+  .modal-header { gap: 10px; }
+  .modal-header .btn { flex-shrink: 0; }
+  .modal-label, .field-wrap label { color: #bcb5c9; }
+  .modal-acts .btn { width: 100%; }
+  .mk-top, .mk-rest-item { flex-direction: column; align-items: stretch; }
+  .customer-actions { flex-wrap: wrap; }
+  .plan-compare th, .plan-compare td { padding: 8px 4px; letter-spacing: normal; }
+  .top-actions { align-items: flex-start; }
+  .chart-bars { gap: 8px; }
+  .restaurant-table-wrap { overflow: visible; border: 0; }
+  .restaurant-table, .restaurant-table tbody { display: block; }
+  .restaurant-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .restaurant-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0 0 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: rgba(255,255,255,.025);
+  }
+  .restaurant-table tbody tr:last-child { border-bottom: 1px solid var(--line); margin-bottom: 0; }
+  .restaurant-table td { display: block; min-width: 0; padding: 0; }
+  .restaurant-table td:first-child,
+  .restaurant-table td:nth-child(2),
+  .restaurant-table td:nth-child(3),
+  .restaurant-table td:last-child { grid-column: 1 / -1; }
+  .restaurant-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 5px;
+    color: #bcb5c9;
+    font-size: .75rem;
+    font-weight: 700;
+  }
+  .restaurant-table .customer-select, .restaurant-table .pkg-form select {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    font-size: 16px;
+  }
+  .restaurant-table .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .restaurant-table .actions .btn::after { content: attr(title); }
+  .restaurant-table .pkg-form select { flex: 1; }
+  .pkg-save-label { display: inline; }
+}
 </style>
 </head>
 <body>
@@ -441,13 +520,13 @@ td{padding:13px 14px;vertical-align:middle}
 </div>
 
 <!-- Tablar -->
-<div class="tab-nav" id="tabNav">
+<nav class="tab-nav" id="tabNav" aria-label="Yönetim bölümleri">
   <div class="tab-indicator" id="tabIndicator"></div>
-  <button class="tab-btn active" data-tab="genel" onclick="switchTab('genel',this)"><i class="fas fa-gauge"></i> Genel Bakış</button>
+  <button class="tab-btn active" aria-current="page" data-tab="genel" onclick="switchTab('genel',this)"><i class="fas fa-gauge"></i> Genel Bakış</button>
   <button class="tab-btn" data-tab="musteriler" onclick="switchTab('musteriler',this)"><i class="fas fa-users"></i> Müşteriler</button>
   <button class="tab-btn" data-tab="restoranlar" onclick="switchTab('restoranlar',this)"><i class="fas fa-store"></i> Restoranlar</button>
   <button class="tab-btn" data-tab="ayarlar" onclick="switchTab('ayarlar',this)"><i class="fas fa-gear"></i> Ayarlar</button>
-</div>
+</nav>
 
 <div class="wrap">
 
@@ -476,7 +555,7 @@ td{padding:13px 14px;vertical-align:middle}
       <div class="card-head">
         <div><div class="card-title"><i class="fas fa-cash-register" style="color:var(--green)"></i> Kasa Takibi</div><div class="card-desc">Tahsilat ve ödeme tipi bazlı gelir dağılımı.</div></div>
       </div>
-      <div class="stats-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 0;">
+      <div class="stats-grid cash-stats">
         <div class="stat s-green"><div class="stat-icon"><i class="fas fa-check-circle"></i></div><div class="stat-n">{{ "{:,.0f}".format(stats.tahsil_edilen).replace(",",".") }}₺</div><div class="stat-l">Tahsil Edilen</div></div>
         <div class="stat s-red"><div class="stat-icon"><i class="fas fa-hourglass-half"></i></div><div class="stat-n">{{ "{:,.0f}".format(stats.bekleyen_tutar).replace(",",".") }}₺</div><div class="stat-l">Bekleyen Tutar</div></div>
         <div class="stat s-blue"><div class="stat-icon"><i class="fas fa-money-bill-wave"></i></div><div class="stat-n">{{ "{:,.0f}".format(stats.odeme_nakit).replace(",",".") }}₺</div><div class="stat-l">Nakit Ödemeler</div></div>
@@ -700,7 +779,7 @@ td{padding:13px 14px;vertical-align:middle}
           {% if m.referans_kodu %}<span class="copy-code" style="margin-left:8px">{{ m.referans_kodu }}</span>{% endif %}
           {% if m.tc_vkn %}<span style="font-family:monospace;font-size:.72rem;color:var(--muted);margin-left:8px">{{ m.tc_vkn }}</span>{% endif %}
         </div>
-        <div style="display:flex;gap:6px">
+        <div class="actions customer-actions">
           <button class="btn btn-green btn-sm" title="Lisans Ata / Restoran Oluştur" onclick="openLisansAta({{ m.id }},'{{ m.ad_soyad|replace("'","") }}')"><i class="fas fa-plus"></i> Lisans Ata</button>
           <button class="btn btn-blue btn-sm" title="Müşteriyi Düzenle" onclick="openMduzenle({{ m.id }},'{{ m.ad_soyad|replace("'","") }}','{{ m.telefon }}','{{ m.email }}','{{ m.tc_vkn }}','{{ m.sehir }}','{{ m.ilce }}','{{ m.notlar|replace("'","") }}')"><i class="fas fa-pen"></i></button>
           <button class="btn btn-red btn-sm" title="Müşteriyi Sil" onclick="openMdel({{ m.id }},'{{ m.ad_soyad|replace("'","") }}')"><i class="fas fa-trash"></i></button>
@@ -739,7 +818,7 @@ td{padding:13px 14px;vertical-align:middle}
               <span class="odeme-badge {{ 'odendi' if t.odendi_mi else 'bekliyor' }}"><i class="fas {{ 'fa-check' if t.odendi_mi else 'fa-clock' }}"></i> {{ 'Ödendi' if t.odendi_mi else 'Bekliyor' }}</span>
             </div>
           </div>
-          <div style="display:flex;gap:5px;flex-shrink:0">
+          <div class="actions customer-actions">
             <a href="/r/{{ t.slug }}/" target="_blank" class="btn btn-soft btn-sm" title="Menüyü Görüntüle"><i class="fas fa-eye"></i></a>
             <a href="/r/{{ t.slug }}/admin" target="_blank" class="btn btn-soft btn-sm" title="Admin Paneli"><i class="fas fa-cog"></i></a>
             <a href="/superadmin/durum/{{ t.id }}" class="btn btn-sm {{ 'btn-red' if t.aktif else 'btn-green' }}" title="{{ 'Pasife Al' if t.aktif else 'Aktife Al' }}"><i class="fas {{ 'fa-ban' if t.aktif else 'fa-check' }}"></i></a>
@@ -770,14 +849,14 @@ td{padding:13px 14px;vertical-align:middle}
         <span style="font-size:.77rem;color:var(--muted);background:rgba(255,255,255,.04);border:1px solid var(--line);padding:4px 11px;border-radius:99px;white-space:nowrap">{{ tenants|length }} restoran</span>
       </div>
       {% if tenants %}
-      <div class="table-wrap"><table>
-        <thead><tr><th>Restoran</th><th>Müşteri</th><th>Paket</th><th>Lisans</th><th>Görüntülenme</th><th>İşlemler</th></tr></thead>
-        <tbody>
+      <div class="table-wrap restaurant-table-wrap"><table class="restaurant-table" role="table" aria-label="Restoranlar">
+        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Restoran</th><th role="columnheader" scope="col">Müşteri</th><th role="columnheader" scope="col">Paket</th><th role="columnheader" scope="col">Lisans</th><th role="columnheader" scope="col">Görüntülenme</th><th role="columnheader" scope="col">İşlemler</th></tr></thead>
+        <tbody role="rowgroup">
           {% for t in tenants %}
           {% set kalan = ((t.lisans_bitis - now).days) if t.lisans_bitis else None %}
-          <tr>
-            <td>
-              <div class="kod-badge">{{ t.restoran_kodu or '"”' }}</div>
+          <tr role="row">
+            <td role="cell">
+              {% if t.restoran_kodu %}<div class="kod-badge">{{ t.restoran_kodu }}</div>{% endif %}
               <div class="rest-name">{{ t.restoran_adi }}</div>
               <div class="slug-badge">{{ t.slug }}</div>
               <div class="url-btns">
@@ -785,9 +864,9 @@ td{padding:13px 14px;vertical-align:middle}
                 <a href="/r/{{ t.slug }}/admin" target="_blank" class="btn btn-soft btn-sm" title="Admin Paneli"><i class="fas fa-cog"></i> Panel</a>
               </div>
             </td>
-         <td style="font-size:.83rem">
+         <td role="cell" data-label="Müşteri" style="font-size:.83rem">
               <form action="/superadmin/musteri_ata/{{ t.id }}" method="POST" style="margin:0">
-                <select name="musteri_id" style="background:#1a1a1a;border:1px solid rgba(255,255,255,.12);color:#f0f0f0;border-radius:10px;padding:5px 8px;font-size:.75rem;cursor:pointer;max-width:160px" onchange="this.form.submit()" title="Müşteriyi Değiştir">
+                <select class="customer-select" name="musteri_id" onchange="this.form.submit()" title="Müşteriyi Değiştir">
                   <option value="">— Müşteri Yok —</option>
                   {% for m in musteriler %}
                   <option value="{{ m.id }}" {{ 'selected' if t.musteri_id == m.id }}>{{ m.ad_soyad }}</option>
@@ -795,14 +874,14 @@ td{padding:13px 14px;vertical-align:middle}
                 </select>
               </form>
             </td>
-            <td>
+            <td role="cell" data-label="Paket">
               <form action="/superadmin/paket/{{ t.id }}" method="POST" class="pkg-form">
-                <select name="paket"><option value="temel" {{ 'selected' if t.paket=='temel' }}>Temel</option><option value="pro" {{ 'selected' if t.paket=='pro' }}>Pro</option><option value="kurumsal" {{ 'selected' if t.paket=='kurumsal' }}>Kurumsal</option></select>
-                <button class="btn btn-soft btn-sm" type="submit"><i class="fas fa-check"></i></button>
+                <select name="paket" aria-label="Paket"><option value="temel" {{ 'selected' if t.paket=='temel' }}>Temel</option><option value="pro" {{ 'selected' if t.paket=='pro' }}>Pro</option><option value="kurumsal" {{ 'selected' if t.paket=='kurumsal' }}>Kurumsal</option></select>
+                <button class="btn btn-soft btn-sm" type="submit" aria-label="Paketi kaydet"><i class="fas fa-check" aria-hidden="true"></i><span class="pkg-save-label">Kaydet</span></button>
               </form>
               <span class="pkg pkg-{{ t.paket }}" style="margin-top:5px;display:inline-flex">{{ t.paket|title }}</span>
             </td>
-            <td>
+            <td role="cell" data-label="Lisans">
               {% if t.lisans_bitis %}
                 {% if kalan < 0 %}<span class="lis-label lis-danger"><i class="fas fa-ban"></i> Doldu</span>
                 {% elif kalan <= 7 %}<span class="lis-label lis-danger"><i class="fas fa-fire"></i> {{ kalan }}g</span>
@@ -812,13 +891,13 @@ td{padding:13px 14px;vertical-align:middle}
               {% else %}<span class="lis-label lis-none">Yok</span>{% endif %}
               <span class="status {{ 's-aktif' if t.aktif else 's-pasif' }}" style="margin-top:4px;display:inline-flex">{{ 'Aktif' if t.aktif else 'Pasif' }}</span>
             </td>
-            <td style="font-weight:700;color:var(--blue)">{{ t.view_count or 0 }}</td>
-            <td>
+            <td role="cell" data-label="Görüntülenme" style="font-weight:700;color:var(--blue)">{{ t.view_count or 0 }}</td>
+            <td role="cell" data-label="İşlemler">
               <div class="actions">
-                <a class="btn btn-sm {{ 'btn-red' if t.aktif else 'btn-green' }}" title="{{ 'Pasife Al' if t.aktif else 'Aktife Al' }}" href="/superadmin/durum/{{ t.id }}"><i class="fas {{ 'fa-ban' if t.aktif else 'fa-check' }}"></i></a>
-                <button class="btn btn-green btn-sm" title="Lisans Yenile" onclick="openLisans({{ t.id }},'{{ t.restoran_adi }}')"><i class="fas fa-rotate"></i></button>
-                <button class="btn btn-gold btn-sm" title="Şifre Sıfırla" onclick="openPw({{ t.id }},'{{ t.restoran_adi }}')"><i class="fas fa-key"></i></button>
-                <button class="btn btn-red btn-sm" title="Restoranı Sil" onclick="openDel({{ t.id }},'{{ t.restoran_adi }}')"><i class="fas fa-trash"></i></button>
+                <a class="btn btn-sm {{ 'btn-red' if t.aktif else 'btn-green' }}" title="{{ 'Pasife Al' if t.aktif else 'Aktife Al' }}" aria-label="{{ 'Pasife Al' if t.aktif else 'Aktife Al' }}" href="/superadmin/durum/{{ t.id }}"><i class="fas {{ 'fa-ban' if t.aktif else 'fa-check' }}"></i></a>
+                <button class="btn btn-green btn-sm" title="Lisans Yenile" aria-label="Lisans Yenile" onclick="openLisans({{ t.id }},'{{ t.restoran_adi }}')"><i class="fas fa-rotate"></i></button>
+                <button class="btn btn-gold btn-sm" title="Şifre Sıfırla" aria-label="Şifre Sıfırla" onclick="openPw({{ t.id }},'{{ t.restoran_adi }}')"><i class="fas fa-key"></i></button>
+                <button class="btn btn-red btn-sm" title="Restoranı Sil" aria-label="Restoranı Sil" onclick="openDel({{ t.id }},'{{ t.restoran_adi }}')"><i class="fas fa-trash"></i></button>
               </div>
             </td>
           </tr>
@@ -954,10 +1033,26 @@ function switchTab(name, btn) {
   const currentEl = document.getElementById('tab-' + currentTab);
   const nextEl = document.getElementById('tab-' + name);
 
-  tabAnimating = true;
-  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn.active').forEach(el => {
+    el.classList.remove('active');
+    el.removeAttribute('aria-current');
+  });
   btn.classList.add('active');
+  btn.setAttribute('aria-current', 'page');
   moveTabIndicator(btn);
+
+  if (window.matchMedia('(max-width: 640px)').matches) {
+    currentEl.classList.remove('active');
+    nextEl.classList.add('active');
+    currentTab = name;
+    if (history.replaceState) history.replaceState(null, '', '#tab-' + name);
+    if (window.scrollY > document.querySelector('.topbar').offsetHeight) {
+      window.scrollTo(0, document.querySelector('.topbar').offsetHeight);
+    }
+    return;
+  }
+
+  tabAnimating = true;
 
   currentEl.style.setProperty('--tab-to', goingRight ? '-24px' : '24px');
   currentEl.classList.add('tab-switching');
