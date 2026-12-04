@@ -65,11 +65,6 @@
     body.white-mod .hero-pill span{color:#1a0f05 !important}
     body.white-mod .lang button{background:#fff !important;color:#5a4a35 !important;border-color:rgba(0,0,0,.10) !important}
     body.white-mod .lang button.active{background:var(--gold) !important;color:#fff !important}
-    body.white-mod .footer-signature{background:#f7f4ef !important;border-color:rgba(200,134,10,.15) !important}
-    body.white-mod .footer-kdv,body.white-mod .footer-update,body.white-mod .menu-foot{color:#1a0f05 !important;opacity:1 !important}
-    body.white-mod .footer-kdv i,body.white-mod .footer-update i{opacity:1 !important;color:#c8860a !important}
-    body.white-mod .footer-kdv span,body.white-mod .footer-update span,body.white-mod .footer-brand{color:#1a0f05 !important;opacity:1 !important}
-    body.white-mod .footer-signature,body.white-mod .footer-signature *{color:#1a0f05 !important;opacity:1 !important}
     body.white-mod .menu-end{color:#c8860a !important;opacity:1 !important}
     body.white-mod .menu-end-line{opacity:1 !important}
     body.white-mod .allergen-tag{color:#8b3a3a !important;background:rgba(180,40,40,.07) !important;border-color:rgba(180,40,40,.2) !important}
@@ -96,7 +91,6 @@
     body.white-mod .modal-name{color:#1a1208 !important}
     body.white-mod .modal-price{background:linear-gradient(135deg,rgba(200,134,10,.1),rgba(200,134,10,.08)) !important;color:#c8860a !important;border-color:rgba(200,134,10,.25) !important}
     body.white-mod .grid-modal-box{background:#fff !important}
-    body.white-mod .grid-modal-close{background:rgba(200,134,10,.1) !important;color:#1a1208 !important}
     body.white-mod .grid-modal-name{color:#1a1208 !important}
     body.white-mod .grid-modal-price{color:#c8860a !important}
     body.white-mod .grid-modal-desc{color:#7a6a55 !important}
@@ -140,17 +134,63 @@
         justify-content: center;
     }
     .grid-modal-overlay[open] { display: flex; }
-    .grid-modal-overlay::backdrop { background: rgba(0, 0, 0, .78); }
+    .grid-modal-overlay::backdrop {
+        background-color: transparent;
+        transition: background-color .16s ease;
+    }
+    .grid-modal-overlay.is-visible::backdrop { background-color: rgba(0, 0, 0, .74); }
     html:has(.grid-modal-overlay[open]) { overflow: hidden; }
-    .grid-modal-box{background:var(--card);border-radius:24px 24px 0 0;width:100%;max-width:520px;max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;animation:slideUp .28s cubic-bezier(.25,.46,.45,.94);position:relative;padding-bottom:env(safe-area-inset-bottom,0px)}
-    @keyframes slideUp{from{transform:translateY(60px);opacity:0}to{transform:translateY(0);opacity:1}}
-    .grid-modal-close{position:absolute;top:10px;inset-inline-end:12px;background:#27221e;border:none;border-radius:50%;width:40px;height:40px;color:#fff;font:1.4rem/1 sans-serif;cursor:pointer;display:grid;place-items:center;z-index:1}
+    .grid-modal-box {
+        position: relative;
+        width: 100%;
+        max-width: 520px;
+        overflow: hidden;
+        border-radius: 24px 24px 0 0;
+        background: var(--card);
+        box-shadow: 0 -12px 40px rgba(0, 0, 0, .22);
+        transform: translateY(34px);
+        opacity: 0;
+        transition: transform .15s cubic-bezier(.4, 0, .8, .2), opacity .13s ease;
+    }
+    .grid-modal-overlay.is-visible .grid-modal-box {
+        transform: translateY(0);
+        opacity: 1;
+        transition: transform .22s cubic-bezier(.22, 1, .36, 1), opacity .16s ease-out;
+    }
+    .grid-modal-content {
+        max-height: 92vh;
+        max-height: 92dvh;
+        overflow: auto;
+        overscroll-behavior: contain;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .grid-modal-close {
+        position: absolute;
+        top: 12px;
+        inset-inline-end: 12px;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 1px solid rgba(255, 255, 255, .72);
+        border-radius: 50%;
+        background: #241a14;
+        color: #fff;
+        font: 28px/1 sans-serif;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
+        z-index: 1;
+        cursor: pointer;
+    }
+    .grid-modal-close:focus-visible { outline: 2px solid #ffbd62; outline-offset: 3px; }
     .grid-modal-img{width:100%;height:min(62vw, 280px);object-fit:contain;border-radius:24px 24px 0 0;background:rgba(127,127,127,.07);display:block}
     .grid-modal-img.hidden + .grid-modal-body { padding-top: 58px; }
     .grid-modal-desc:empty, .grid-modal-badges:empty, .grid-modal-legal:empty { display: none; }
     body:is(.white-mod, .light-mode) .grid-modal-allergen-label { color: #8b3a3a; }
     @media (prefers-reduced-motion: reduce) {
-        .grid-modal-box { animation: none; }
+        .grid-modal-overlay::backdrop,
+        .grid-modal-box,
+        .grid-modal-overlay.is-visible .grid-modal-box { transition: none; }
     }
     .grid-modal-img.hidden{display:none}
     .grid-modal-body{padding:18px 20px 20px}
@@ -405,9 +445,6 @@
         background: linear-gradient(90deg, transparent, rgba(30,95,122,.3), transparent) !important;
     }
 
-    body.tema-zeytin .footer-signature { border-color: rgba(30,95,122,.1) !important; }
-    body.tema-zeytin .footer-kdv { color: rgba(26,42,53,.5) !important; }
-    body.tema-zeytin .footer-update { color: rgba(26,42,53,.35) !important; }
     body.tema-zeytin .footer-brand { color: rgba(26,42,53,.25) !important; }
     body.tema-zeytin .kdv-note {
         background: rgba(255,255,255,.75) !important;
@@ -694,9 +731,6 @@
     body.tema-gece .social-btn i { color: #d4c5ff !important; }
     body.tema-gece .menu-end,
     body.tema-gece .menu-end i { color: #d4c5ff !important; }
-    body.tema-gece .footer-signature { border-color: rgba(184,163,255,.08) !important; }
-    body.tema-gece .footer-kdv { color: rgba(235,231,245,.35) !important; }
-    body.tema-gece .footer-update { color: rgba(235,231,245,.2) !important; }
     body.tema-gece .footer-brand { color: rgba(235,231,245,.15) !important; }
     body.tema-gece .kdv-note {
         background: rgba(184,163,255,.05) !important;
@@ -826,7 +860,6 @@
         body.light-mode .sub,
         body.light-mode .product-desc,
         body.light-mode .cat-meta,
-        body.light-mode .footer-signature,
         body.light-mode .muted,
         body.light-mode .empty-state {
             color: var(--muted);
@@ -2995,46 +3028,71 @@
             box-shadow: 0 24px 60px rgba(0,0,0,.45);
         }
 
-        .footer-signature {
-            margin-top: 28px;
-            padding: 22px 16px calc(14px + env(safe-area-inset-bottom, 16px));
-            border-top: 1px solid rgba(255,255,255,0.06);
-            text-align: center;
+        .menu-information {
+            --info-bg: #191613;
+            --info-line: #3b3025;
+            --info-text: #fff6eb;
+            --info-muted: #decfbe;
+            --info-accent: #f7c57e;
+            display: grid;
+            gap: 12px;
+            max-width: 510px;
+            margin: 20px auto 0;
+            padding: 16px 18px;
+            background: var(--info-bg);
+            border: 1px solid var(--info-line);
+            border-radius: 16px;
+            color: var(--info-text);
+            text-align: start;
+            line-height: 1.5;
+        }
+        body:is(.white-mod, .light-mode, .tema-zeytin) .menu-information {
+            --info-bg: #fffaf2;
+            --info-line: #e1d2bd;
+            --info-text: #2d2117;
+            --info-muted: #65503d;
+            --info-accent: #824811;
+        }
+        .menu-information h2 {
+            margin: 0;
+            color: var(--info-text);
+            font-size: .95rem;
+            line-height: 1.3;
+        }
+        .menu-information-notes {
+            display: grid;
+            gap: 4px;
+            font-size: .775rem;
+            color: var(--info-muted);
+        }
+        .menu-information-notes p { margin: 0; }
+        .menu-price-date {
             display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 8px;
-            background: var(--bg);
+            flex-wrap: wrap;
+            gap: 4px 12px;
+            justify-content: space-between;
+            margin: 0;
+            padding: 8px 10px;
+            border: 1px solid var(--info-line);
+            border-radius: 8px;
+            color: var(--info-text);
+            font-size: .8rem;
         }
-
-        .footer-kdv {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            font-size: .78rem;
-            color: rgba(255,255,255,.65);
-        }
-        .footer-kdv i { color: var(--green); font-size: .72rem; }
-
-        .footer-update {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            font-size: .75rem;
-            color: rgba(255,255,255,.5);
-        }
-        .footer-update i { font-size: .7rem; opacity: .8; }
-
-        .footer-brand {
-            margin-top: 6px;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
+        .menu-price-date dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .menu-information-meta {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 6px 12px;
+            padding-top: 10px;
+            border-top: 1px solid var(--info-line);
+            color: var(--info-muted);
             font-size: .72rem;
-            font-weight: 700;
-            letter-spacing: .8px;
-            color: rgba(255,255,255,.35);
-            text-transform: uppercase;
+        }
+        .menu-information-meta a { color: var(--info-accent); text-underline-offset: 3px; }
+        @media (max-width: 760px) {
+            .menu-information { margin-bottom: 50px; }
         }
 
         .hero-meta {
@@ -3450,7 +3508,7 @@
             *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *):not(:where(#featuredGrid *)) {
                 animation-duration: 0.2s !important;
             }
-            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *) {
+            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *):not(.grid-modal-box) {
                 transition-duration: 0.2s !important;
             }
             
@@ -3504,7 +3562,7 @@
             *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *):not(:where(#featuredGrid *)) {
                 animation-duration: 0.1s !important;
             }
-            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *) {
+            *:not(.product-lightbox):not(.lightbox-content):not(.lightbox-content *):not(.grid-modal-box) {
                 transition-duration: 0.1s !important;
             }
 
@@ -4209,15 +4267,21 @@
             to   { opacity: 1; transform: translateY(0) scale(1); }
         }
 
-        /* Dönen altın halka */
+        /* Dönen halka */
+        body:is(.white-mod, .light-mode) #featuredGrid {
+            --feature-orbit-trail: rgba(198, 28, 43, .28);
+            --feature-orbit-color: #d31d30;
+            --feature-orbit-bright: #ff4148;
+            --feature-orbit-tip: #ff9b87;
+        }
         #featuredGrid .feature-orbit {
             position: absolute;
             top: -4px;
             inset-inline-start: 0;
             width: 78px;
             height: 78px;
-            border: 2px solid var(--gold);
-            border-top-color: #fff2bf;
+            border: 2px solid var(--feature-orbit-color, var(--gold));
+            border-top-color: var(--feature-orbit-tip, #fff2bf);
             border-radius: 50%;
             animation: featSpin 3.4s linear infinite;
             pointer-events: none;
@@ -4228,9 +4292,11 @@
             #featuredGrid .feature-orbit {
                 border: 0;
                 background: conic-gradient(
-                    rgba(177, 103, 12, .45) 0deg, rgba(177, 103, 12, .45) 190deg,
-                    var(--gold) 260deg, var(--gold-2, var(--gold)) 315deg,
-                    #fff0b5 348deg, rgba(177, 103, 12, .45) 360deg);
+                    var(--feature-orbit-trail, rgba(177, 103, 12, .45)) 0deg 190deg,
+                    var(--feature-orbit-color, var(--gold)) 260deg,
+                    var(--feature-orbit-bright, var(--gold-2, var(--gold))) 315deg,
+                    var(--feature-orbit-tip, #fff0b5) 348deg,
+                    var(--feature-orbit-trail, rgba(177, 103, 12, .45)) 360deg);
                 -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
                 mask-image: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
             }
@@ -4749,6 +4815,23 @@
         body.compact-mode:not([data-gorunum="grid"]) .product.menu-item :is(
             .product-desc, .product-origin, .product-alcohol-warning, .legal-badges, .badge-list, .allergen-tags
         ) { display: none !important; }
+        .product-card-hint { display: none; }
+        body.compact-mode:not([data-gorunum="grid"]) .product.menu-item .product-card-hint {
+            display: block;
+            color: #b8aa9b;
+            font-size: .67rem;
+            font-weight: 500;
+            line-height: 1.35;
+            text-align: start;
+            overflow-wrap: anywhere;
+        }
+        body:is(.white-mod, .light-mode, .tema-zeytin).compact-mode:not([data-gorunum="grid"]) .product.menu-item .product-card-hint {
+            color: #6c5845;
+        }
+        .product-card-hint > span + span::before {
+            content: '·';
+            margin-inline: .23em;
+        }
         .product-details-arrow { display: none; }
         body.compact-mode:not([data-gorunum="grid"]) .product-details-arrow {
             display: block;
@@ -4884,15 +4967,19 @@
             <div class="hero-meta">
                 <div class="hero-pill" id="hoursPill"><i class="fas fa-clock"></i><span id="hoursText">{{ tenant.acilis_saati or '10:00' }} - {{ tenant.kapanis_saati or '23:30' }}</span></div>
                 <div class="hero-pill" id="statusPill"><i class="fas fa-store"></i><span id="statusText">Kontrol ediliyor</span></div>
-                {% if tenant.kdv_dahil or tenant.kdv_dahil is none %}
-                <div class="hero-pill last-update-pill" id="priceUpdatePill"
-                     data-tr="KDV dahil{% if tenant.son_fiyat_guncelleme %} · Güncellendi: {{ tenant.son_fiyat_guncelleme.strftime('%d.%m.%Y') }}{% endif %}"
-                     data-en="VAT incl.{% if tenant.son_fiyat_guncelleme %} · Updated: {{ tenant.son_fiyat_guncelleme.strftime('%d.%m.%Y') }}{% endif %}">
-                    <i class="fas fa-receipt"></i>
-                    <span id="priceUpdateText">KDV dahil{% if tenant.son_fiyat_guncelleme %} · {{ tenant.son_fiyat_guncelleme.strftime('%d.%m.%Y') }}{% endif %}</span>
+                {% if tenant.kdv_dahil or tenant.son_fiyat_guncelleme %}
+                <div class="hero-pill last-update-pill">
+                    <i class="fas fa-receipt" aria-hidden="true"></i>
+                    <span>
+                        {% if tenant.kdv_dahil %}<span data-menu-label="vatShort">KDV dahil</span>{% endif %}
+                        {% if tenant.son_fiyat_guncelleme %}
+                        {% if tenant.kdv_dahil %}<span aria-hidden="true"> · </span>{% endif %}
+                        <span data-menu-label="priceDateShort">Güncellendi</span>
+                        <time datetime="{{ tenant.son_fiyat_guncelleme.strftime('%Y-%m-%d') }}">{{ tenant.son_fiyat_guncelleme.strftime('%d.%m.%Y') }}</time>
+                        {% endif %}
+                    </span>
                 </div>
                 {% endif %}
-                
                             </div>
         </div>
     </div>
@@ -4992,9 +5079,10 @@
                              {% if urun.has_builder_options %}data-builder-url="{{ url_for('builder_product', slug=tenant.slug, urun_id=urun.id) }}"{% endif %}
                              tabindex="0"
                              aria-labelledby="product-title-{{ urun.id }}"
+                             aria-describedby="product-hint-{{ urun.id }}"
                              role="button" aria-haspopup="dialog">
                             {% if urun.resim %}
-                            <img src="{% if urun.resim.startswith('http') %}{{ urun.resim }}{% else %}/static/uploads/{{ tenant.slug }}/urunler/{{ urun.resim }}{% endif %}" alt="" onerror="this.hidden = true; this.nextElementSibling.hidden = false">
+                            <img src="{% if urun.resim.startswith('http') %}{{ urun.resim }}{% else %}/static/uploads/{{ tenant.slug }}/urunler/{{ urun.resim }}{% endif %}" alt="" onerror="this.hidden = true; this.nextElementSibling.hidden = false; this.closest('.product').querySelector('[data-menu-label=cardPhoto]')?.remove()">
                             {% endif %}
                             <div class="product-img-placeholder" aria-hidden="true"{% if urun.resim %} hidden{% endif %}><i class="fas fa-utensils"></i></div>
                             <div class="product-body">
@@ -5014,6 +5102,14 @@
                                     </div>
                                     <div class="product-price-col">
                                         <div class="price">{{ "{:,.2f}".format(urun.fiyat).replace(",", "X").replace(".", ",").replace("X", ".") }} ₺</div>
+                                        <div class="product-card-hint" id="product-hint-{{ urun.id }}">
+                                            {% if urun.allergens %}<span data-menu-label="cardAllergens">Alerjen</span>{% endif %}
+                                            {% if urun.calorie %}<span data-menu-label="cardCalories">Kalori</span>{% endif %}
+                                            {% if urun.resim %}<span data-menu-label="cardPhoto">Büyük görsel</span>{% endif %}
+                                            {% if not (urun.allergens or urun.calorie or urun.resim) %}
+                                            <span data-menu-label="cardDetails">Ürün bilgisi</span>
+                                            {% endif %}
+                                        </div>
                                         {% if urun.calorie or urun.portion_weight %}
                                         <div class="legal-badges">
                                             {% if urun.calorie %}
@@ -5061,40 +5157,25 @@
                 <i class="fas fa-leaf"></i>
                 <span class="menu-end-line"></span>
             </div>
-            <div class="footer-signature">
-                <div class="footer-kdv">
-                    <i class="fas fa-info-circle"></i>
-                    {% if tenant.kdv_dahil or tenant.service_fee_percentage %}
-                    <span class="tr">*
-                        {% if tenant.kdv_dahil %}Fiyatlarımıza KDV dahildir.{% endif %}
-                        {% if tenant.service_fee_percentage and tenant.service_fee_percentage > 0 %}
-                            İşletmemizde %{{ tenant.service_fee_percentage|int }} servis ücreti (kuver) uygulanmaktadır.
-                        {% endif %}
-                        Mevzuat uyarınca dijital menü fiyatlarımız ile kasa fiyatlarımız birebir aynıdır.
-                    </span>
-                    <span class="en hidden">*
-                        {% if tenant.kdv_dahil %}Prices include VAT.{% endif %}
-                        {% if tenant.service_fee_percentage and tenant.service_fee_percentage > 0 %}
-                            A {{ tenant.service_fee_percentage|int }}% service charge applies.
-                        {% endif %}
-                        Digital menu prices match register prices as required by law.
-                    </span>
+            <footer class="menu-information" aria-labelledby="menuInformationTitle">
+                <h2 id="menuInformationTitle" data-menu-label="priceInformation">Fiyat Bilgisi</h2>
+                <div class="menu-information-notes">
+                    {% if tenant.kdv_dahil %}
+                    <p data-menu-label="vatIncluded">Belirtilen fiyatlara KDV dahildir.</p>
                     {% endif %}
+                    <p data-menu-label="priceDifference">Menü ve kasa fiyatı farklıysa tüketici lehine olan fiyat uygulanır.</p>
                 </div>
                 {% if tenant.son_fiyat_guncelleme %}
-                <div class="footer-update">
-                    <i class="fas fa-clock"></i>
-                    <span class="tr">Son fiyat güncellemesi: {{ tenant.son_fiyat_guncelleme.strftime('%d.%m.%Y') }}</span>
-                    <span class="en hidden">Last updated: {{ tenant.son_fiyat_guncelleme.strftime('%d.%m.%Y') }}</span>
-                </div>
+                <dl class="menu-price-date">
+                    <dt data-menu-label="priceDate">Son fiyat güncellemesi</dt>
+                    <dd><time datetime="{{ tenant.son_fiyat_guncelleme.strftime('%Y-%m-%d') }}">{{ tenant.son_fiyat_guncelleme.strftime('%d.%m.%Y') }}</time></dd>
+                </dl>
                 {% endif %}
-                {# ─── Yunusoft markası geçici olarak gizlendi (ileride güncelleme için açılacak) ───
-                <div class="footer-brand">
-                    <span>🐬</span>
-                    <span>Yunusoft</span>
+                <div class="menu-information-meta">
+                    <a href="https://ticaret.gov.tr/haberler/tuketici-haklarini-bilmek-guvenli-ve-adil-ticaretin-en-onemli-guvencesidir" target="_blank" rel="noopener" data-menu-label="consumerRights">Ticaret Bakanlığı · Tüketici hakları</a>
+                    <span data-menu-label="menuVersion">Dijital Menü · Sürüm 01</span>
                 </div>
-                #}
-            </div>
+            </footer>
     </div>
 
     <!-- Product Lightbox -->
@@ -5159,26 +5240,26 @@
 
     <dialog class="grid-modal-overlay" id="gridModal" aria-labelledby="gmName">
         <div class="grid-modal-box">
-            <form method="dialog">
-                <button class="grid-modal-close" type="submit" aria-label="Kapat" autofocus>×</button>
-            </form>
-            <img class="grid-modal-img hidden" id="gmImg" alt="">
-            <div class="grid-modal-body">
-                <div class="grid-modal-top">
-                    <div class="grid-modal-name" id="gmName"></div>
-                    <div class="grid-modal-price" id="gmPrice"></div>
-                </div>
-                <div class="grid-modal-desc" id="gmDesc"></div>
-                <div class="grid-modal-badges" id="gmBadges"></div>
-                <div id="gmLegal" class="grid-modal-legal"></div>
-                <div id="gmAllergenWrap" style="display:none">
-                    <div class="grid-modal-divider"></div>
-                    <div class="grid-modal-allergen-label">
-                        <i class="fas fa-triangle-exclamation"></i> <span data-menu-label="allergens">Alerjenler</span>
+            <button class="grid-modal-close" type="button" aria-label="Kapat" autofocus>×</button>
+            <div class="grid-modal-content">
+                <img class="grid-modal-img hidden" id="gmImg" alt="">
+                <div class="grid-modal-body">
+                    <div class="grid-modal-top">
+                        <div class="grid-modal-name" id="gmName"></div>
+                        <div class="grid-modal-price" id="gmPrice"></div>
                     </div>
-                    <div class="grid-modal-allergens" id="gmAllergens"></div>
+                    <div class="grid-modal-desc" id="gmDesc"></div>
+                    <div class="grid-modal-badges" id="gmBadges"></div>
+                    <div id="gmLegal" class="grid-modal-legal"></div>
+                    <div id="gmAllergenWrap" style="display:none">
+                        <div class="grid-modal-divider"></div>
+                        <div class="grid-modal-allergen-label">
+                            <i class="fas fa-triangle-exclamation"></i> <span data-menu-label="allergens">Alerjenler</span>
+                        </div>
+                        <div class="grid-modal-allergens" id="gmAllergens"></div>
+                    </div>
+                    <a class="grid-modal-builder" id="gmBuilder" data-menu-label="customizeProduct" hidden>Ürünü özelleştir</a>
                 </div>
-                <a class="grid-modal-builder" id="gmBuilder" data-menu-label="customizeProduct" hidden>Ürünü özelleştir</a>
             </div>
         </div>
     </dialog>
@@ -5397,6 +5478,18 @@
         const SUPPORTED_LANGS = ['tr', 'en', 'ar', 'de', 'fr', 'ru', 'zh', 'it'];
 
         const UI_TEXT = {
+            cardAllergens:    { tr:'Alerjen', en:'Allergens', ar:'مسببات الحساسية', de:'Allergene', fr:'Allergènes', ru:'Аллергены', zh:'过敏原', it:'Allergeni' },
+            cardCalories:     { tr:'Kalori', en:'Calories', ar:'السعرات', de:'Kalorien', fr:'Calories', ru:'Калории', zh:'热量', it:'Calorie' },
+            cardPhoto:        { tr:'Büyük görsel', en:'View larger photo', ar:'صورة مكبرة', de:'Größeres Bild', fr:'Agrandir la photo', ru:'Увеличить фото', zh:'查看大图', it:'Ingrandisci foto' },
+            cardDetails:      { tr:'Ürün bilgisi', en:'Product details', ar:'تفاصيل المنتج', de:'Produktdetails', fr:'Détails du produit', ru:'О блюде', zh:'产品详情', it:'Dettagli prodotto' },
+            priceInformation: { tr:'Fiyat Bilgisi', en:'Price information', ar:'معلومات الأسعار', de:'Preisinformation', fr:'Informations tarifaires', ru:'Информация о ценах', zh:'价格信息', it:'Informazioni sui prezzi' },
+            vatShort:         { tr:'KDV dahil', en:'VAT included', ar:'شامل الضريبة', de:'Inkl. MwSt.', fr:'TVA incluse', ru:'НДС включён', zh:'含增值税', it:'IVA inclusa' },
+            vatIncluded:      { tr:'Belirtilen fiyatlara KDV dahildir.', en:'Listed prices include VAT.', ar:'الأسعار المعروضة تشمل ضريبة القيمة المضافة.', de:'Die angegebenen Preise enthalten die Mehrwertsteuer.', fr:'Les prix affichés incluent la TVA.', ru:'Указанные цены включают НДС.', zh:'所示价格含增值税。', it:'I prezzi indicati includono l’IVA.' },
+            priceDateShort:   { tr:'Güncellendi', en:'Updated', ar:'آخر تحديث', de:'Aktualisiert', fr:'Mis à jour', ru:'Обновлено', zh:'更新于', it:'Aggiornato' },
+            priceDate:        { tr:'Son fiyat güncellemesi', en:'Last price update', ar:'آخر تحديث للأسعار', de:'Letzte Preisaktualisierung', fr:'Dernière mise à jour des prix', ru:'Последнее обновление цен', zh:'价格最后更新', it:'Ultimo aggiornamento dei prezzi' },
+            priceDifference:  { tr:'Menü ve kasa fiyatı farklıysa tüketici lehine olan fiyat uygulanır.', en:'If the menu and checkout prices differ, the price more favorable to the customer applies.', ar:'إذا اختلف سعر القائمة عن سعر الدفع، يُطبّق السعر الأكثر فائدة للمستهلك.', de:'Weichen Menü- und Kassenpreis voneinander ab, gilt der für den Verbraucher günstigere Preis.', fr:'En cas d’écart entre le prix du menu et celui en caisse, le prix le plus favorable au consommateur s’applique.', ru:'Если цены в меню и на кассе различаются, применяется более выгодная для покупателя цена.', zh:'菜单价与结账价不一致时，按对消费者更有利的价格结算。', it:'Se il prezzo del menu e quello alla cassa differiscono, si applica quello più favorevole al consumatore.' },
+            consumerRights:   { tr:'Ticaret Bakanlığı · Tüketici hakları', en:'Ministry of Trade · Consumer rights', ar:'وزارة التجارة · حقوق المستهلك', de:'Handelsministerium · Verbraucherrechte', fr:'Ministère du Commerce · Droits des consommateurs', ru:'Минторг · Права потребителей', zh:'贸易部 · 消费者权益', it:'Ministero del Commercio · Diritti dei consumatori' },
+            menuVersion:      { tr:'Dijital Menü · Sürüm 01', en:'Digital Menu · Version 01', ar:'القائمة الرقمية · الإصدار 01', de:'Digitale Speisekarte · Version 01', fr:'Menu numérique · Version 01', ru:'Цифровое меню · Версия 01', zh:'电子菜单 · 版本 01', it:'Menu digitale · Versione 01' },
             customizeProduct: { tr:'Ürünü özelleştir', en:'Customize product', ar:'خصّص المنتج', de:'Produkt anpassen', fr:'Personnaliser le produit', ru:'Настроить блюдо', zh:'自定义产品', it:'Personalizza prodotto' },
             newBadge:       { tr:'Yeni', en:'New', ar:'جديد', de:'Neu', fr:'Nouveau', ru:'Новинка', zh:'新品', it:'Nuovo' },
             popularBadge:   { tr:'Popüler', en:'Popular', ar:'شائع', de:'Beliebt', fr:'Populaire', ru:'Популярное', zh:'人气', it:'Popolare' },
@@ -5522,14 +5615,6 @@
             if (wifiTitle) wifiTitle.textContent = langText('wifiTitle', stableLang);
             if (wifiHint) wifiHint.textContent = langText('wifiHint', stableLang);
             if (wifiBtn) wifiBtn.textContent = langText('wifi', stableLang);
-
-            const priceUpdatePill = document.getElementById('priceUpdatePill');
-            const priceUpdateText = document.getElementById('priceUpdateText');
-            if (priceUpdatePill && priceUpdateText) {
-                priceUpdateText.textContent = lang === 'tr'
-                    ? priceUpdatePill.dataset.tr
-                    : priceUpdatePill.dataset.en;
-            }
 
             updateWorkingStatus();
             applyFilters();
@@ -6068,9 +6153,24 @@
 
         const productDetails = document.getElementById('gridModal');
         const productDetailsBox = productDetails.querySelector('.grid-modal-box');
+        const productDetailsContent = productDetails.querySelector('.grid-modal-content');
         let detailsTrigger = null;
+
+        async function closeProductDetails() {
+            if (!productDetails.classList.contains('is-visible')) return;
+            productDetails.classList.remove('is-visible');
+            const transitions = productDetailsBox.getAnimations?.() || [];
+            if (transitions.length) await Promise.allSettled(transitions.map(transition => transition.finished));
+            if (productDetails.open) productDetails.close();
+        }
+
+        productDetails.querySelector('.grid-modal-close').addEventListener('click', closeProductDetails);
+        productDetails.addEventListener('cancel', event => {
+            event.preventDefault();
+            closeProductDetails();
+        });
         productDetails.addEventListener('click', event => {
-            if (event.target === productDetails) productDetails.close();
+            if (event.target === productDetails) closeProductDetails();
         });
         productDetails.addEventListener('close', () => {
             if (productDetails.open) return;
@@ -6118,7 +6218,10 @@
             else builderLink.removeAttribute('href');
             detailsTrigger = card;
             productDetails.showModal();
-            productDetailsBox.scrollTop = 0;
+            productDetailsContent.scrollTop = 0;
+            // Açılış geçişinden önce panelin başlangıç konumunu tarayıcıya uygulat.
+            void productDetailsBox.offsetWidth;
+            productDetails.classList.add('is-visible');
         }
 
         document.getElementById('menuCategoriesWrap').addEventListener('click', event => {
