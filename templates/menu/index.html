@@ -4269,8 +4269,8 @@
 
         /* Dönen halka */
         body:is(.white-mod, .light-mode) #featuredGrid {
-            --feature-orbit-speed: 2s;
-            --feature-orbit-color: #d31d30;
+            --feature-orbit-speed: 3.5s;
+            --feature-orbit-color: #bd262b;
         }
         #featuredGrid .feature-orbit {
             position: absolute;
@@ -4286,8 +4286,7 @@
             z-index: 0;
         }
         body:is(.white-mod, .light-mode) #featuredGrid .feature-orbit {
-            border-color: #cb2835;
-            border-top-color: #ff5949;
+            border-top-color: #ff9c37;
             z-index: 2;
         }
         body:is(.white-mod, .light-mode) #featuredGrid .feature-orbit::after {
@@ -4295,13 +4294,12 @@
             position: absolute;
             top: -1px;
             left: 50%;
-            width: 7px;
+            width: 15px;
             height: 7px;
-            transform: translateX(-50%);
-            border: 1px solid #ff553f;
-            border-radius: 50%;
-            background: #fff2de;
-            box-shadow: 0 0 4px 2px rgba(255, 55, 48, .8), 0 0 9px 3px rgba(211, 29, 48, .35);
+            transform: translateX(-80%) rotate(-9deg);
+            border-radius: 80% 42% 58% 20%;
+            background: linear-gradient(90deg, #f04a25 4%, #ff8e2f 43%, #ffe08a 75%, #fff0b2 91%);
+            box-shadow: 0 0 5px rgba(255, 100, 32, .68), 0 0 9px rgba(227, 57, 21, .29);
         }
         @supports (background: conic-gradient(red, blue)) and
             ((mask-image: radial-gradient(black, transparent)) or (-webkit-mask-image: radial-gradient(black, transparent))) {
@@ -4328,12 +4326,13 @@
                 inset: 0;
                 border-radius: inherit;
                 background: conic-gradient(
-                    rgba(198, 28, 43, .25) 0deg 240deg,
-                    rgba(198, 28, 43, .68) 274deg,
-                    var(--feature-orbit-color) 308deg,
-                    #ff3d3d 342deg,
-                    #ffa280 357deg,
-                    #fff2de 360deg);
+                    rgba(189, 38, 43, .16) 0deg 216deg,
+                    rgba(189, 38, 43, .45) 256deg,
+                    var(--feature-orbit-color) 292deg,
+                    #ed451e 320deg,
+                    #ff7b24 343deg,
+                    #ffc254 355deg,
+                    #ffe08a 360deg);
                 -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 4.5px), #000 calc(100% - 4px));
                 mask-image: radial-gradient(farthest-side, transparent calc(100% - 4.5px), #000 calc(100% - 4px));
             }
