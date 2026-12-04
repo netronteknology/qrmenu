@@ -65,8 +65,6 @@
     body.white-mod .hero-pill span{color:#1a0f05 !important}
     body.white-mod .lang button{background:#fff !important;color:#5a4a35 !important;border-color:rgba(0,0,0,.10) !important}
     body.white-mod .lang button.active{background:var(--gold) !important;color:#fff !important}
-    body.white-mod .menu-end{color:#c8860a !important;opacity:1 !important}
-    body.white-mod .menu-end-line{opacity:1 !important}
     body.white-mod .allergen-tag{color:#8b3a3a !important;background:rgba(180,40,40,.07) !important;border-color:rgba(180,40,40,.2) !important}
     body.white-mod .price{color:var(--gold) !important}
     body.white-mod .cat-head{background:linear-gradient(135deg,rgba(200,134,10,.08),rgba(200,134,10,.02)) !important}
@@ -75,8 +73,6 @@
     body.white-mod .badge.new{background:rgba(46,180,80,.1) !important;color:#1a6b30 !important;border-color:rgba(46,180,80,.25) !important}
     body.white-mod .badge.popular{background:rgba(200,134,10,.1) !important;color:#8b6000 !important;border-color:rgba(200,134,10,.25) !important}
     body.white-mod .badge.spicy{background:rgba(180,40,40,.08) !important;color:#8b1a1a !important;border-color:rgba(180,40,40,.2) !important}
-    body.white-mod .menu-end{color:#c8860a !important}
-    body.white-mod .menu-end-line{background:linear-gradient(90deg,transparent,rgba(200,134,10,.3),transparent) !important}
     body.white-mod .social-btn{background:#fff !important;color:#5a4a35 !important;border-color:rgba(0,0,0,.10) !important}
     body.white-mod .social-btn i{color:#c8860a !important}
     body.white-mod .detail-btn{background:rgba(200,134,10,.06) !important;color:#c8860a !important;border-color:rgba(200,134,10,.22) !important}
@@ -439,11 +435,6 @@
         border-color: #1e5f7a !important;
     }
 
-    body.tema-zeytin .menu-end,
-    body.tema-zeytin .menu-end i { color: #1e5f7a !important; }
-    body.tema-zeytin .menu-end-line {
-        background: linear-gradient(90deg, transparent, rgba(30,95,122,.3), transparent) !important;
-    }
 
     body.tema-zeytin .footer-brand { color: rgba(26,42,53,.25) !important; }
     body.tema-zeytin .kdv-note {
@@ -729,8 +720,6 @@
         color: #ebe7f5 !important;
     }
     body.tema-gece .social-btn i { color: #d4c5ff !important; }
-    body.tema-gece .menu-end,
-    body.tema-gece .menu-end i { color: #d4c5ff !important; }
     body.tema-gece .footer-brand { color: rgba(235,231,245,.15) !important; }
     body.tema-gece .kdv-note {
         background: rgba(184,163,255,.05) !important;
@@ -3394,28 +3383,81 @@
         body.tema-zeytin .bl-btn.active { color: #fff !important; }
         body.tema-gece .bl-btn.active { color: #1a0f33 !important; }
 
-        /* ═══ Menu End Refined ═══ */
-        .menu-end {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 14px;
-            padding: 22px 20px 12px;
-            font-family: 'Cormorant Garamond', serif;
-            font-style: italic;
-            font-size: 1.1rem;
-            font-weight: 600;
-            letter-spacing: 2.5px;
-            text-transform: uppercase;
-            color: var(--gold-2);
+        /* Menu closing banner */
+        .menu-closing-banner {
+            --banner-bg: #1a1511;
+            --banner-halo: #352316;
+            --banner-frame: #88613d;
+            --banner-accent: #d6a16a;
+            --banner-text: #fff1de;
+            --banner-shadow: rgba(0, 0, 0, .24);
+            position: relative;
+            display: grid;
+            justify-items: center;
+            gap: 10px;
+            max-width: 510px;
+            margin: 22px auto 0;
+            padding: 22px 20px 23px;
+            border: 1px solid var(--banner-frame);
+            border-radius: 18px;
+            background: radial-gradient(ellipse at 50% 0%, var(--banner-halo), transparent 80%), var(--banner-bg);
+            color: var(--banner-text);
+            box-shadow: 0 7px 20px var(--banner-shadow);
+            text-align: center;
         }
-        .menu-end-line {
-            flex: 1;
-            max-width: 100px;
-            height: 1px;
-            background: linear-gradient(90deg, transparent, var(--gold-glow), transparent);
+        body:is(.white-mod, .light-mode) .menu-closing-banner {
+            --banner-bg: #fff7e9;
+            --banner-halo: #f1d8ac;
+            --banner-frame: #c29d69;
+            --banner-accent: #94622e;
+            --banner-text: #442817;
+            --banner-shadow: rgba(89, 52, 18, .12);
         }
-        .menu-end i { font-size: .85rem; opacity: .75; }
+        body.tema-zeytin .menu-closing-banner {
+            --banner-bg: #f1f7f8;
+            --banner-halo: #d7e9ee;
+            --banner-frame: #8cabb3;
+            --banner-accent: #396a79;
+            --banner-text: #183a46;
+            --banner-shadow: rgba(28, 73, 88, .12);
+        }
+        body.tema-gece .menu-closing-banner {
+            --banner-bg: #20182e;
+            --banner-halo: #3d2c54;
+            --banner-frame: #80649b;
+            --banner-accent: #cba8ef;
+            --banner-text: #f6ecff;
+        }
+        .menu-closing-banner::before {
+            content: "";
+            position: absolute;
+            inset: 5px;
+            border: 1px solid var(--banner-frame);
+            border-radius: 13px;
+            opacity: .38;
+            pointer-events: none;
+        }
+        .menu-closing-ornament {
+            width: 94px;
+            height: 9px;
+            display: grid;
+            place-items: center;
+            background: linear-gradient(90deg, transparent, var(--banner-frame), transparent) center / 100% 1px no-repeat;
+        }
+        .menu-closing-ornament::after {
+            content: "";
+            width: 7px;
+            height: 7px;
+            border: 1px solid var(--banner-accent);
+            background: var(--banner-halo);
+            transform: rotate(45deg);
+        }
+        .menu-closing-banner p {
+            margin: 0;
+            color: inherit;
+            font: 600 clamp(1.45rem, 5vw, 2rem) / 1.18 'Cormorant Garamond', Georgia, serif;
+            overflow-wrap: anywhere;
+        }
 
         /* ═══ Detail butonu - daha rafine ═══ */
         .product .detail-btn,
@@ -5187,13 +5229,9 @@
             {% endfor %}
         </div>
 
-            <div class="menu-end">
-                <span class="menu-end-line"></span>
-                <i class="fas fa-leaf"></i>
-                <span class="tr">Afiyet Olsun</span>
-                <span class="en hidden">Bon Appétit</span>
-                <i class="fas fa-leaf"></i>
-                <span class="menu-end-line"></span>
+            <div class="menu-closing-banner">
+                <span class="menu-closing-ornament" aria-hidden="true"></span>
+                <p data-menu-label="closingWelcome">Soframıza hoş geldiniz</p>
             </div>
             <footer class="menu-information" aria-labelledby="menuInformationTitle">
                 <h2 id="menuInformationTitle" data-menu-label="priceInformation">Fiyat Bilgisi</h2>
@@ -5520,6 +5558,7 @@
             cardCalories:     { tr:'Kalori', en:'Calories', ar:'السعرات', de:'Kalorien', fr:'Calories', ru:'Калории', zh:'热量', it:'Calorie' },
             cardPhoto:        { tr:'Büyük görsel', en:'View larger photo', ar:'صورة مكبرة', de:'Größeres Bild', fr:'Agrandir la photo', ru:'Увеличить фото', zh:'查看大图', it:'Ingrandisci foto' },
             cardDetails:      { tr:'Ürün bilgisi', en:'Product details', ar:'تفاصيل المنتج', de:'Produktdetails', fr:'Détails du produit', ru:'О блюде', zh:'产品详情', it:'Dettagli prodotto' },
+            closingWelcome:   { tr:'Soframıza hoş geldiniz', en:'Welcome to our table', ar:'أهلاً بكم على مائدتنا', de:'Willkommen an unserem Tisch', fr:'Bienvenue à notre table', ru:'Добро пожаловать к нашему столу', zh:'欢迎与我们共餐', it:'Benvenuti alla nostra tavola' },
             priceInformation: { tr:'Fiyat Bilgisi', en:'Price information', ar:'معلومات الأسعار', de:'Preisinformation', fr:'Informations tarifaires', ru:'Информация о ценах', zh:'价格信息', it:'Informazioni sui prezzi' },
             vatShort:         { tr:'KDV dahil', en:'VAT included', ar:'شامل الضريبة', de:'Inkl. MwSt.', fr:'TVA incluse', ru:'НДС включён', zh:'含增值税', it:'IVA inclusa' },
             vatIncluded:      { tr:'Belirtilen fiyatlara KDV dahildir.', en:'Listed prices include VAT.', ar:'الأسعار المعروضة تشمل ضريبة القيمة المضافة.', de:'Die angegebenen Preise enthalten die Mehrwertsteuer.', fr:'Les prix affichés incluent la TVA.', ru:'Указанные цены включают НДС.', zh:'所示价格含增值税。', it:'I prezzi indicati includono l’IVA.' },
