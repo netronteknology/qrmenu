@@ -3437,6 +3437,17 @@
             opacity: .38;
             pointer-events: none;
         }
+        .menu-closing-logo {
+            width: 52px;
+            height: 52px;
+            padding: 4px;
+            border: 1px solid var(--banner-frame);
+            border-radius: 12px;
+            background: #fffaf2;
+            object-fit: contain;
+            object-position: center;
+        }
+        .menu-closing-logo:not([hidden]) + .menu-closing-ornament { display: none; }
         .menu-closing-ornament {
             width: 94px;
             height: 9px;
@@ -4929,6 +4940,9 @@
 </head>
 <body class="{% if tenant.tema and tenant.tema != 'amber' %}tema-{{ tenant.tema }}{% endif %}{% if tenant.white_mod %} white-mod{% endif %}"
       data-gorunum="{{ tenant.menu_gorunum or 'liste' }}">
+    {% if tenant.logo %}
+        {% set restaurant_logo_url %}{% if tenant.logo.startswith('http') %}{{ tenant.logo }}{% else %}/static/uploads/{{ tenant.slug }}/ayarlar/{{ tenant.logo }}{% endif %}{% endset %}
+    {% endif %}
     <div class="splash" id="splash">
         <div class="splash-noise"></div>
         <div class="splash-particles" id="splashParticles"></div>
@@ -4948,7 +4962,7 @@
                     <circle class="splash-progress-fill"  cx="74" cy="74" r="72" />
                 </svg>
                 <div class="splash-logo-inner">
-                    <img src="{% if tenant.logo.startswith('http') %}{{ tenant.logo }}{% else %}/static/uploads/{{ tenant.slug }}/ayarlar/{{ tenant.logo }}{% endif %}" alt="{{ tenant.restoran_adi }}">
+                    <img src="{{ restaurant_logo_url }}" alt="{{ tenant.restoran_adi }}">
                 </div>
             </div>
             {% endif %}
@@ -4962,7 +4976,7 @@
         <div class="lw-header">
             {% if tenant.logo %}
             <div class="lw-logo-wrap">
-                <img src="{% if tenant.logo.startswith('http') %}{{ tenant.logo }}{% else %}/static/uploads/{{ tenant.slug }}/ayarlar/{{ tenant.logo }}{% endif %}" alt="{{ tenant.restoran_adi }}">
+                <img src="{{ restaurant_logo_url }}" alt="{{ tenant.restoran_adi }}">
             </div>
             {% endif %}
             <div class="lw-rest-name">{{ tenant.restoran_adi }}</div>
@@ -5013,7 +5027,7 @@
         <div class="hero-box">
             {% if tenant.logo %}
             <div class="logo-wrap">
-                <img class="logo" src="{% if tenant.logo.startswith('http') %}{{ tenant.logo }}{% else %}/static/uploads/{{ tenant.slug }}/ayarlar/{{ tenant.logo }}{% endif %}" alt="{{ tenant.restoran_adi }}">
+                <img class="logo" src="{{ restaurant_logo_url }}" alt="{{ tenant.restoran_adi }}">
             </div>
             {% endif %}
             
@@ -5230,8 +5244,12 @@
         </div>
 
             <div class="menu-closing-banner">
+                {% if restaurant_logo_url %}
+                <img class="menu-closing-logo" src="{{ restaurant_logo_url }}" alt="{{ tenant.restoran_adi }}"
+                     width="52" height="52" loading="lazy" decoding="async" onerror="this.hidden = true">
+                {% endif %}
                 <span class="menu-closing-ornament" aria-hidden="true"></span>
-                <p data-menu-label="closingWelcome">Soframıza hoş geldiniz</p>
+                <p data-menu-label="closingGreeting">Afiyet olsun</p>
             </div>
             <footer class="menu-information" aria-labelledby="menuInformationTitle">
                 <h2 id="menuInformationTitle" data-menu-label="priceInformation">Fiyat Bilgisi</h2>
@@ -5558,7 +5576,7 @@
             cardCalories:     { tr:'Kalori', en:'Calories', ar:'السعرات', de:'Kalorien', fr:'Calories', ru:'Калории', zh:'热量', it:'Calorie' },
             cardPhoto:        { tr:'Büyük görsel', en:'View larger photo', ar:'صورة مكبرة', de:'Größeres Bild', fr:'Agrandir la photo', ru:'Увеличить фото', zh:'查看大图', it:'Ingrandisci foto' },
             cardDetails:      { tr:'Ürün bilgisi', en:'Product details', ar:'تفاصيل المنتج', de:'Produktdetails', fr:'Détails du produit', ru:'О блюде', zh:'产品详情', it:'Dettagli prodotto' },
-            closingWelcome:   { tr:'Soframıza hoş geldiniz', en:'Welcome to our table', ar:'أهلاً بكم على مائدتنا', de:'Willkommen an unserem Tisch', fr:'Bienvenue à notre table', ru:'Добро пожаловать к нашему столу', zh:'欢迎与我们共餐', it:'Benvenuti alla nostra tavola' },
+            closingGreeting:   { tr:'Afiyet olsun', en:'Enjoy your meal', ar:'صحة وعافية', de:'Guten Appetit', fr:'Bonne dégustation', ru:'Приятного аппетита', zh:'用餐愉快', it:'Buon appetito' },
             priceInformation: { tr:'Fiyat Bilgisi', en:'Price information', ar:'معلومات الأسعار', de:'Preisinformation', fr:'Informations tarifaires', ru:'Информация о ценах', zh:'价格信息', it:'Informazioni sui prezzi' },
             vatShort:         { tr:'KDV dahil', en:'VAT included', ar:'شامل الضريبة', de:'Inkl. MwSt.', fr:'TVA incluse', ru:'НДС включён', zh:'含增值税', it:'IVA inclusa' },
             vatIncluded:      { tr:'Belirtilen fiyatlara KDV dahildir.', en:'Listed prices include VAT.', ar:'الأسعار المعروضة تشمل ضريبة القيمة المضافة.', de:'Die angegebenen Preise enthalten die Mehrwertsteuer.', fr:'Les prix affichés incluent la TVA.', ru:'Указанные цены включают НДС.', zh:'所示价格含增值税。', it:'I prezzi indicati includono l’IVA.' },
